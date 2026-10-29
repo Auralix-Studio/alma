@@ -1,0 +1,1200 @@
+/* ==========================================================================
+   ALMA — Sistema de movimiento
+   Tokens, estados iniciales y componentes animados. Sin la clase .mov (sin
+   GSAP, con movimiento reducido o por preferencia del usuario) todo se ve en
+   su estado final y legible.
+   ========================================================================== */
+
+:root {
+  /* Duraciones: micro (respuesta), corta (estado), media (entrada), larga (narrativa) */
+  --mov-micro: 160ms;
+  --mov-corta: 320ms;
+  --mov-media: 600ms;
+  --mov-larga: 1200ms;
+  /* Curvas: salida rápida y asentamiento suave (expo.out); cruce simétrico (expo.inOut) */
+  --mov-salida: cubic-bezier(0.16, 1, 0.3, 1);
+  --mov-cruce: cubic-bezier(0.87, 0, 0.13, 1);
+
+  --alto-cabecera: 62px;
+  --c-kw: 168, 149, 255;
+  --c-id: 241, 242, 246;
+  --c-lit: 255, 181, 71;
+  --c-pun: 139, 146, 162;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Grano de película: rompe la planitud del fondo digital */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+/* Estados iniciales que GSAP lleva a su valor final. El hero solo se oculta
+   bajo la intro (primera visita): en las visitas siguientes aparece desde el
+   primer pintado, sin esperar a que cargue el JavaScript. */
+.mov-intro [data-entra],
+.mov [data-revelar] {
+  opacity: 0;
+}
+
+/* ==========================================================================
+   ENTRADA: la llama se enciende
+   ========================================================================== */
+.intro {
+  display: none;
+}
+
+.mov-intro,
+.mov-intro body {
+  overflow: hidden;
+}
+
+.mov-intro .intro {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  background: var(--bg-canvas);
+  cursor: pointer;
+}
+
+.mov-intro .brand-logo-img {
+  opacity: 0;
+}
+
+.intro-llama {
+  width: 104px;
+  height: 104px;
+  overflow: visible;
+}
+
+.intro-llama-trazo {
+  fill: none;
+  stroke: var(--alma-violet-light);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+.intro-llama-cuerpo {
+  fill: var(--alma-violet-light);
+  opacity: 0;
+}
+
+.intro-llama-nucleo {
+  fill: var(--alma-amber);
+  opacity: 0;
+}
+
+.intro-palabra {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #fff;
+  opacity: 0;
+}
+
+.intro-palabra .letra {
+  display: inline-block;
+}
+
+.intro-pista {
+  position: absolute;
+  bottom: 2rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+/* ==========================================================================
+   CABECERA: progreso, indicador deslizante y control de movimiento
+   ========================================================================== */
+.progreso-scroll {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  display: none;
+}
+
+.mov .progreso-scroll {
+  display: block;
+}
+
+.progreso-scroll span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--alma-violet), var(--alma-violet-light) 60%, var(--alma-amber));
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.nav-links {
+  position: relative;
+}
+
+.nav-indicador {
+  display: none;
+}
+
+.mov .nav-indicador {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+  box-shadow: 0 0 0 1px rgba(109, 74, 255, 0.08), 0 6px 18px -8px rgba(109, 74, 255, 0.6);
+  pointer-events: none;
+}
+
+.mov .nav-tab-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.mov .nav-tab-btn.active {
+  background: transparent;
+  border-color: transparent;
+}
+
+.btn-movimiento {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color var(--mov-micro), color var(--mov-micro);
+}
+
+.btn-movimiento:hover {
+  border-color: var(--border-medium);
+  color: #fff;
+}
+
+.btn-movimiento[aria-pressed="true"] {
+  color: var(--alma-amber);
+  border-color: var(--border-amber);
+}
+
+:focus-visible {
+  outline: 2px solid var(--alma-amber);
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .nav-container {
+    flex-wrap: wrap;
+    row-gap: 0.6rem;
+  }
+
+  .nav-links {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .brand-telemetry {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .header-nav {
+    padding: 0.6rem 1rem;
+  }
+
+  .telemetry-badge,
+  .btn-github span,
+  .btn-movimiento-texto {
+    display: none;
+  }
+
+  .view-section {
+    padding: 1.75rem 1rem;
+  }
+
+  .footer-links {
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+  }
+}
+
+/* ==========================================================================
+   HERO: campo léxico, título y traductor
+   ========================================================================== */
+.hero-grid {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero-grid > :not(.hero-campo) {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.hero-campo {
+  position: absolute;
+  top: -2.5rem;
+  bottom: 0;
+  left: 50%;
+  width: 100vw;
+  height: calc(100% + 2.5rem);
+  transform: translateX(-50%);
+  z-index: 0;
+  pointer-events: none;
+  /* Más presencia hacia el esquema (derecha), casi nada detrás del párrafo. */
+  -webkit-mask-image: radial-gradient(ellipse 60% 85% at 74% 40%, #000 30%, transparent 78%);
+  mask-image: radial-gradient(ellipse 60% 85% at 74% 40%, #000 30%, transparent 78%);
+}
+
+.hero-title {
+  font-size: clamp(2.5rem, 4.1vw, 4.4rem);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  font-weight: 800;
+}
+
+.hero-linea {
+  display: block;
+}
+
+.hero-title .letra {
+  display: inline-block;
+  will-change: transform;
+}
+
+.hero-cursor {
+  position: absolute;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--alma-amber);
+  box-shadow: 0 0 14px var(--alma-amber);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.traductor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1.4rem;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+}
+
+.traductor-par {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.traductor-en {
+  min-width: 8ch;
+  text-align: right;
+  color: var(--text-dim);
+  text-decoration: line-through;
+  text-decoration-color: rgba(239, 68, 68, 0.55);
+}
+
+.traductor-flecha {
+  color: var(--text-dim);
+}
+
+.traductor-es {
+  min-width: 10ch;
+  color: var(--alma-amber);
+  font-weight: 600;
+}
+
+/* Pipeline del hero: nodos enlazados y pulso que recorre la cadena */
+.pipeline-flow {
+  position: relative;
+}
+
+a.pipeline-node {
+  position: relative;
+  z-index: 1;
+  color: inherit;
+  transition: border-color var(--mov-corta) var(--mov-salida), box-shadow var(--mov-corta) var(--mov-salida), background-color var(--mov-corta) var(--mov-salida);
+}
+
+a.pipeline-node:hover {
+  border-color: rgba(155, 133, 255, 0.45);
+  background-color: var(--bg-surface-hover);
+  color: inherit;
+}
+
+/* GSAP anima transform y opacity en estos elementos: las transiciones CSS
+   quedan solo para colores, para no interferir cuadro a cuadro. */
+.mov-intro [data-entra],
+.mov [data-revelar],
+.mov .hero-actions button {
+  transition-property: background-color, border-color, color, box-shadow;
+}
+
+html.mov {
+  /* ScrollTrigger controla el desplazamiento (snap); el suavizado CSS lo estorbaría. */
+  scroll-behavior: auto;
+}
+
+.pipeline-node.encendido {
+  border-color: rgba(255, 181, 71, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 181, 71, 0.12), 0 0 28px -8px rgba(255, 181, 71, 0.55);
+}
+
+.pipeline-pulso {
+  position: absolute;
+  top: 0;
+  left: calc(2rem - 3px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--alma-amber);
+  box-shadow: 0 0 12px var(--alma-amber);
+  opacity: 0;
+  z-index: 0;
+}
+
+.schematic-pie {
+  margin-top: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+/* Foco que sigue al cursor sobre tarjetas */
+[data-foco] {
+  background-image: radial-gradient(380px circle at var(--mx, 50%) var(--my, -40%), rgba(155, 133, 255, 0.10), transparent 60%);
+}
+
+/* ==========================================================================
+   CABECERAS DE SECCIÓN NUMERADAS
+   ========================================================================== */
+.seccion-cabecera {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.25rem;
+  align-items: start;
+  margin-bottom: 2rem;
+}
+
+.seccion-num {
+  margin-top: 0.55rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border-amber);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--alma-amber);
+}
+
+.seccion-cabecera .section-subtitle {
+  margin-bottom: 0;
+  max-width: 70ch;
+}
+
+.specs-matrix {
+  margin-bottom: 1rem;
+}
+
+/* ==========================================================================
+   DEL CÓDIGO A LA MÁQUINA
+   ========================================================================== */
+.cadena {
+  padding: 0 0 4rem;
+  margin-bottom: 3.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cadena-escenario {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 2rem;
+}
+
+/* Riel de etapas */
+.cadena-riel {
+  position: sticky;
+  top: calc(var(--alto-cabecera) + 1.5rem);
+  align-self: start;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding-left: 16px;
+}
+
+.riel-relleno {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  background: var(--border-subtle);
+  border-radius: 2px;
+}
+
+.riel-relleno span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(var(--alma-violet-light), var(--alma-amber));
+  transform-origin: top center;
+  transform: scaleY(1);
+  opacity: 0.35;
+}
+
+.cadena-animada .riel-relleno span {
+  transform: scaleY(0);
+  opacity: 1;
+}
+
+.riel-btn {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--mov-corta), background var(--mov-corta);
+}
+
+.riel-btn:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.riel-num {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.riel-nombre {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.riel-btn.activa {
+  color: #fff;
+}
+
+.riel-btn.activa .riel-num {
+  color: var(--alma-amber);
+}
+
+/* Etapas: apiladas sin animación, superpuestas con ella */
+.etapa {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem 1.75rem;
+  margin-bottom: 1.25rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+}
+
+.etapa-cab {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+}
+
+.etapa-num {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--alma-amber);
+}
+
+.etapa-cab h3 {
+  font-size: 1.35rem;
+}
+
+.etapa-cmd {
+  margin-left: auto;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: var(--terminal-bg);
+}
+
+.etapa-cuerpo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow-x: auto;
+}
+
+.etapa-texto {
+  max-width: 68ch;
+  font-size: 0.98rem;
+}
+
+.etapa-texto code,
+.section-subtitle code {
+  font-size: 0.88em;
+  color: var(--alma-violet-light);
+}
+
+.cadena-animada .cadena-escenario {
+  height: calc(100svh - var(--alto-cabecera) - 2.5rem);
+  min-height: 540px;
+  max-height: 780px;
+}
+
+.cadena-animada .cadena-riel {
+  position: relative;
+  top: 0;
+  align-self: center;
+}
+
+.cadena-animada .cadena-lienzo {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background:
+    radial-gradient(50rem 26rem at 85% 0%, rgba(109, 74, 255, 0.10), transparent 70%),
+    var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+}
+
+.cadena-animada .etapa {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+
+.cadena-animada .etapa.activa {
+  pointer-events: auto;
+}
+
+.cadena-animada .etapa-cuerpo {
+  flex: 1;
+  overflow: visible;
+}
+
+/* 0 · Fuente */
+.cad-codigo {
+  margin: 0;
+  font-size: clamp(1.05rem, 2.1vw, 1.7rem);
+  line-height: 1.75;
+  color: var(--text-main);
+  background: none;
+}
+
+.tok-src {
+  position: relative;
+  border-radius: 4px;
+  background: rgba(var(--tc), calc(var(--luz, 0) * 0.18));
+  box-shadow: 0 0 0 1px rgba(var(--tc), calc(var(--luz, 0) * 0.55));
+}
+
+.tok-kw { --tc: var(--c-kw); color: rgb(var(--c-kw)); font-weight: 600; }
+.tok-id { --tc: var(--c-id); }
+.tok-lit { --tc: var(--c-lit); color: rgb(var(--c-lit)); }
+.tok-pun { --tc: var(--c-pun); }
+.tok-inv { --tc: var(--c-lit); }
+
+.tok-inv::before {
+  content: attr(data-glifo);
+  position: absolute;
+  left: 0.1em;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.8em;
+  color: var(--alma-amber);
+  opacity: var(--luz, 0);
+}
+
+/* 1 · Tokens */
+.cad-tokens {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+  max-width: 780px;
+}
+
+.chip {
+  --tc: var(--c-pun);
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 4.2rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid rgba(var(--tc), 0.38);
+  border-radius: 8px;
+  background: rgba(var(--tc), 0.07);
+  font-family: var(--font-mono);
+}
+
+.chip-kw { --tc: var(--c-kw); }
+.chip-id { --tc: var(--c-id); }
+.chip-lit { --tc: var(--c-lit); }
+.chip-inv { --tc: var(--c-lit); border-style: dashed; }
+
+.chip-lex {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: rgb(var(--tc));
+  white-space: pre;
+}
+
+.chip-tipo {
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
+.chip-pos {
+  font-size: 0.6rem;
+  color: var(--text-dim);
+}
+
+/* 2 · AST (organigrama con conectores en CSS) */
+.cad-arbol ul {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding-top: 18px;
+  list-style: none;
+}
+
+.cad-arbol > ul {
+  padding-top: 0;
+}
+
+.cad-arbol li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 10px 0;
+}
+
+.cad-arbol li::before,
+.cad-arbol li::after,
+.cad-arbol ul ul::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  height: 18px;
+  border-color: rgba(155, 133, 255, 0.45);
+  transform-origin: top center;
+  transform: scaleY(var(--trazo, 1));
+  opacity: var(--trazo, 1);
+}
+
+.cad-arbol li::before {
+  right: 50%;
+  width: 50%;
+  border-top: 1.5px solid;
+  border-color: rgba(155, 133, 255, 0.45);
+}
+
+.cad-arbol li::after {
+  left: 50%;
+  width: 50%;
+  border-top: 1.5px solid;
+  border-left: 1.5px solid;
+  border-color: rgba(155, 133, 255, 0.45);
+}
+
+.cad-arbol li:only-child {
+  padding-top: 0;
+}
+
+.cad-arbol li:only-child::before,
+.cad-arbol li:only-child::after {
+  display: none;
+}
+
+.cad-arbol li:first-child::before,
+.cad-arbol li:last-child::after {
+  border: 0 none;
+}
+
+.cad-arbol li:last-child::before {
+  border-right: 1.5px solid rgba(155, 133, 255, 0.45);
+  border-radius: 0 6px 0 0;
+}
+
+.cad-arbol li:first-child::after {
+  border-radius: 6px 0 0 0;
+}
+
+.cad-arbol ul ul::before {
+  left: 50%;
+  width: 0;
+  border-left: 1.5px solid rgba(155, 133, 255, 0.45);
+}
+
+.nodo {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  padding: 0.32rem 0.7rem;
+  border: 1px solid var(--border-medium);
+  border-radius: 6px;
+  background: var(--bg-surface-elevated);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.nodo[data-clave] {
+  border-color: rgba(155, 133, 255, 0.55);
+}
+
+.nodo-lit {
+  color: var(--alma-amber);
+  border-color: rgba(255, 181, 71, 0.5) !important;
+}
+
+/* 3 · IR */
+.cad-ir {
+  width: min(560px, 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+}
+
+.ir-cab {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+  color: #fff;
+}
+
+.ir-meta {
+  color: var(--text-dim);
+}
+
+.ir-lista {
+  list-style: none;
+  padding: 0.5rem;
+}
+
+.ir-linea {
+  display: flex;
+  gap: 1rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  color: var(--text-main);
+}
+
+.ir-num {
+  width: 1.5ch;
+  text-align: right;
+  color: var(--text-dim);
+}
+
+.ir-liberar code {
+  color: var(--alma-amber);
+}
+
+/* 4 · x86-64 */
+.cad-x86 {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: min(880px, 100%);
+  font-family: var(--font-mono);
+}
+
+.x86-titulo {
+  margin-bottom: 0.3rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.x86-fila {
+  display: grid;
+  grid-template-columns: 2.6rem 12.5rem 11rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.24rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.84rem;
+}
+
+.x86-dir {
+  color: var(--text-dim);
+}
+
+.byte {
+  display: inline-block;
+  width: 2.2ch;
+  margin-right: 0.4ch;
+  color: var(--alma-amber);
+}
+
+.x86-asm {
+  color: #fff;
+}
+
+.x86-nota {
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* 5 · Ejecutable */
+.cad-exe {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 1.25rem;
+  width: min(880px, 100%);
+}
+
+.exe-archivo,
+.exe-terminal {
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--code-bg);
+}
+
+.exe-cab {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  color: #fff;
+}
+
+.exe-tam {
+  margin-left: auto;
+  color: var(--alma-amber);
+}
+
+.exe-datos {
+  padding: 0.6rem 1rem 0.9rem;
+}
+
+.exe-datos div {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+  font-size: 0.86rem;
+}
+
+.exe-datos dt {
+  color: var(--text-dim);
+}
+
+.exe-datos dd {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-main);
+}
+
+.exe-terminal {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 1.25rem;
+  background: var(--terminal-bg);
+  font-family: var(--font-mono);
+}
+
+.exe-prompt {
+  color: var(--alma-violet-light);
+}
+
+.exe-cmd {
+  display: inline-block;
+  color: var(--text-main);
+}
+
+.exe-salida {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--alma-amber);
+  text-shadow: 0 0 24px rgba(255, 181, 71, 0.45);
+}
+
+@media (max-width: 860px) {
+  .cadena-escenario {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .cadena-riel {
+    position: relative;
+    top: 0;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 0 0 8px;
+    scrollbar-width: none;
+  }
+
+  .riel-relleno {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    height: 2px;
+  }
+
+  .riel-relleno span {
+    transform-origin: left center;
+  }
+
+  .cadena-animada .riel-relleno span {
+    transform: scaleX(0);
+  }
+
+  .riel-btn {
+    flex-direction: column;
+    gap: 0;
+    white-space: nowrap;
+  }
+
+  .cadena-animada .cadena-escenario {
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 520px;
+  }
+
+  .etapa {
+    padding: 1.1rem 1rem;
+  }
+
+  .etapa-cmd {
+    margin-left: 0;
+  }
+
+  .cad-exe {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chip {
+    min-width: 0;
+    padding: 0.3rem 0.45rem;
+  }
+
+  .chip-lex {
+    font-size: 0.82rem;
+  }
+
+  .chip-pos {
+    display: none;
+  }
+
+  .nodo {
+    font-size: 0.72rem;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .x86-fila {
+    grid-template-columns: 2rem 8.6rem minmax(0, 1fr);
+    gap: 0.5rem;
+    font-size: 0.7rem;
+  }
+
+  .x86-nota {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   VALOR FRENTE A REFERENCIA: diagramas de memoria
+   ========================================================================== */
+.code-pre .linea {
+  display: inline-block;
+  min-width: 100%;
+  border-radius: 3px;
+  transition: background var(--mov-corta) var(--mov-salida), box-shadow var(--mov-corta) var(--mov-salida);
+}
+
+.code-pre .linea.activa {
+  background: rgba(155, 133, 255, 0.14);
+  box-shadow: inset 2px 0 0 var(--alma-violet-light);
+}
+
+.mem-diagrama {
+  padding: 1rem 1.25rem 1.1rem;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.mem-svg {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.mem-svg text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  fill: var(--text-muted);
+}
+
+.mem-svg .mem-rotulo {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: var(--text-dim);
+}
+
+.mem-caja rect,
+.mem-var rect {
+  fill: var(--bg-surface-elevated);
+  stroke: rgba(155, 133, 255, 0.45);
+  stroke-width: 1.2;
+}
+
+.mem-caja-instancia rect {
+  stroke: rgba(255, 181, 71, 0.55);
+}
+
+.mem-svg .mem-cab,
+.mem-svg .mem-valor,
+.mem-svg .mem-var text {
+  fill: #fff;
+}
+
+.mem-svg .mem-cab {
+  font-weight: 600;
+}
+
+.mem-svg .mem-var text {
+  font-size: 13px;
+}
+
+.mem-svg .mem-valor-cambio {
+  fill: var(--alma-amber);
+}
+
+.mem-copia path {
+  fill: none;
+  stroke: var(--alma-violet-light);
+  stroke-width: 1.4;
+}
+
+.mem-flecha {
+  fill: none;
+  stroke: var(--alma-amber);
+  stroke-width: 1.6;
+}
+
+.mem-puerto {
+  fill: var(--alma-amber);
+}
+
+.mem-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.mem-salida code {
+  color: var(--text-muted);
+}
+
+.mem-salida strong {
+  margin-left: 0.4rem;
+  color: var(--alma-amber);
+}
+
+.mem-repetir {
+  display: none;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface-elevated);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.mem-repetir:hover {
+  color: #fff;
+  border-color: var(--border-medium);
+}
+
+.mov .mem-repetir {
+  display: inline-flex;
+}
+
+/* Salida del playground, línea a línea */
+.linea-salida {
+  display: block;
+  min-height: 1.2em;
+}

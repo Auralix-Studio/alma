@@ -368,6 +368,44 @@ class JuegoCazaBugs {
         ],
         correcta: 0,
         explicacion: "La librería estándar utiliza nombres canónicos en español: 'agregar(lista, elemento)' y 'longitud(lista)'."
+      },
+      {
+        titulo: "Caso 04: Asignación Incompatible de Tipo Anotado",
+        lineas: [
+          "puerto: entero = 8080",
+          "protocolo: texto = \"HTTPS\"",
+          "puerto = \"3000\"",
+          "imprimir(puerto)"
+        ],
+        lineaBug: 2,
+        opciones: [
+          "No se puede asignar un valor 'texto' a una variable tipada como 'entero'",
+          "Falta anteponer la palabra reservada 'fijo'",
+          "El puerto debe declararse como 'decimal'",
+          "En Alma las comillas dobles no son válidas para texto"
+        ],
+        correcta: 0,
+        explicacion: "El analizador de tipos gradual detecta incompatibilidad cuando una variable con anotación 'entero' recibe un literal 'texto'."
+      },
+      {
+        titulo: "Caso 05: Omisión del Receptor 'yo' en Método",
+        lineas: [
+          "modelo Contador",
+          "    total: entero",
+          "    funcion resetear()",
+          "        yo.total = 0",
+          "    fin",
+          "fin"
+        ],
+        lineaBug: 3,
+        opciones: [
+          "La asignación es válida con o sin 'yo', pero 'total = 0' es la forma preferida",
+          "Los métodos solo pueden escribirse dentro de 'estructura'",
+          "Falta declarar el retorno con '-> vacio'",
+          "No se pueden modificar campos dentro de métodos"
+        ],
+        correcta: 0,
+        explicacion: "En Alma 'yo' es el receptor explícito opcional y 'total' es el self implícito; ambos son válidos en modelos."
       }
     ];
   }
@@ -670,6 +708,255 @@ class JuegoLaberinto {
   }
 }
 
+/* ==========================================================================
+   JUEGO 4: LABORATORIO TDD (DESAFÍOS ALGORÍTMICOS DIRIGIDOS POR PRUEBAS)
+   ========================================================================== */
+class JuegoTDD {
+  constructor() {
+    this.desafioIndex = 0;
+    this.desafios = [
+      {
+        id: "inversion",
+        titulo: "Desafío TDD 01: Inversor de Cadenas",
+        descripcion: "Implementa 'invertir(cadena: texto) -> texto' para retornar los caracteres en orden inverso.",
+        codigoInicial: `funcion invertir(cadena: texto) -> texto\n    resultado = ""\n    long = longitud(cadena)\n    i = long - 1\n    mientras i >= 0\n        resultado = resultado + cadena[i]\n        i = i - 1\n    fin\n    retornar resultado\nfin`,
+        tests: [
+          { expr: 'invertir("alma")', esperado: 'amla' },
+          { expr: 'invertir("radar")', esperado: 'radar' },
+          { expr: 'invertir("x86_64")', esperado: '46_68x' }
+        ]
+      },
+      {
+        id: "primo",
+        titulo: "Desafío TDD 02: Verificador de Números Primos",
+        descripcion: "Implementa 'es_primo(n: entero) -> logico' retornando verdadero si n > 1 y no tiene divisores propios.",
+        codigoInicial: `funcion es_primo(n: entero) -> logico\n    si n <= 1\n        retornar falso\n    fin\n    div = 2\n    mientras div * div <= n\n        si n % div == 0\n            retornar falso\n        fin\n        div = div + 1\n    fin\n    retornar verdadero\nfin`,
+        tests: [
+          { expr: 'es_primo(7)', esperado: true },
+          { expr: 'es_primo(15)', esperado: false },
+          { expr: 'es_primo(2)', esperado: true }
+        ]
+      },
+      {
+        id: "maximo",
+        titulo: "Desafío TDD 03: Búsqueda de Valor Máximo",
+        descripcion: "Implementa 'maximo_lista(l: lista) -> entero' para localizar el valor más alto en una lista.",
+        codigoInicial: `funcion maximo_lista(l: lista) -> entero\n    mayor = l[0]\n    para elem en l\n        si elem > mayor\n            mayor = elem\n        fin\n    fin\n    retornar mayor\nfin`,
+        tests: [
+          { expr: 'maximo_lista([4, 18, 9, 2])', esperado: 18 },
+          { expr: 'maximo_lista([100, 250, 50])', esperado: 250 },
+          { expr: 'maximo_lista([-5, -1, -10])', esperado: -1 }
+        ]
+      }
+    ];
+  }
+
+  iniciar() {
+    this.renderizar();
+  }
+
+  renderizar() {
+    const cont = document.getElementById('tddGameContenido');
+    if (!cont) return;
+    const d = this.desafios[this.desafioIndex];
+
+    cont.innerHTML = `
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+            <span style="font-family: var(--font-mono); font-weight: 600; color: #fff;">${d.titulo}</span>
+            <span class="tech-badge tech-badge-violet">CASO ${this.desafioIndex + 1} DE ${this.desafios.length}</span>
+          </div>
+          <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 1rem;">${d.descripcion}</p>
+          <textarea id="tddCodeEditor" class="editor-textarea" style="height: 250px; border-radius: 6px; border: 1px solid var(--border-subtle);" spellcheck="false">${d.codigoInicial}</textarea>
+          <div style="display: flex; gap: 0.75rem; margin-top: 1rem;">
+            <button class="btn-primary" onclick="window.juegoTDD.ejecutarTests()">
+              <svg class="icon icon-sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              <span>Ejecutar Aserciones TDD</span>
+            </button>
+            <button class="btn-secondary" onclick="window.juegoTDD.siguienteDesafio()">
+              <span>Siguiente Caso</span>
+            </button>
+          </div>
+        </div>
+
+        <div style="background: var(--code-bg); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 1.25rem;">
+          <div style="font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; color: var(--text-dim); margin-bottom: 1rem;">
+            Telemetría de Pruebas Unitarias
+          </div>
+          <div id="tddMatrix" style="display: flex; flex-direction: column; gap: 0.65rem;">
+            ${d.tests.map(t => `
+              <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: 4px; padding: 0.65rem 0.85rem; font-family: var(--font-mono); font-size: 0.82rem; display: flex; justify-content: space-between;">
+                <span>${t.expr}</span>
+                <span style="color: var(--text-dim);">[PENDIENTE]</span>
+              </div>
+            `).join('')}
+          </div>
+          <div id="tddStatus" style="margin-top: 1.25rem; font-family: var(--font-mono); font-size: 0.85rem;"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  siguienteDesafio() {
+    this.desafioIndex = (this.desafioIndex + 1) % this.desafios.length;
+    this.renderizar();
+  }
+
+  ejecutarTests() {
+    const editor = document.getElementById('tddCodeEditor');
+    if (!editor) return;
+    const d = this.desafios[this.desafioIndex];
+    const matrix = document.getElementById('tddMatrix');
+    const status = document.getElementById('tddStatus');
+    const interp = new InterpreteAlma();
+
+    let aprobados = 0;
+    const lineas = d.tests.map(t => {
+      const probe = `${editor.value}\nfuncion principal()\n    imprimir(${t.expr})\nfin`;
+      const res = interp.ejecutar(probe);
+      const salida = res.exito ? res.salida.trim() : null;
+      const esp = String(t.esperado === true ? 'verdadero' : (t.esperado === false ? 'falso' : t.esperado));
+      const ok = salida === esp;
+      if (ok) aprobados++;
+
+      return `
+        <div style="background: var(--bg-surface-elevated); border: 1px solid ${ok ? 'var(--status-success)' : 'var(--status-error)'}; border-radius: 4px; padding: 0.65rem 0.85rem; font-family: var(--font-mono); font-size: 0.82rem; display: flex; justify-content: space-between;">
+          <span>${t.expr}</span>
+          <span style="color: ${ok ? 'var(--status-success)' : 'var(--status-error)'}; font-weight: bold;">
+            ${ok ? '[PASÓ]' : `[FALLÓ: ${salida ?? 'error'}]`}
+          </span>
+        </div>
+      `;
+    });
+
+    matrix.innerHTML = lineas.join('');
+
+    if (aprobados === d.tests.length) {
+      status.innerHTML = `<span style="color: var(--status-success);">[SUITE VERDE]: ${aprobados}/${d.tests.length} aserciones correctas.</span>`;
+      window.gamificacion.sumarXP(40, 'Desafío TDD superado');
+    } else {
+      status.innerHTML = `<span style="color: var(--status-error);">[SUITE FALLIDA]: ${aprobados}/${d.tests.length} aserciones correctas.</span>`;
+      window.gamificacion.audio.error();
+    }
+  }
+}
+
+/* ==========================================================================
+   JUEGO 5: SIMULADOR DE REGISTROS CPU X86-64 Y ENSAMBLADOR
+   ========================================================================== */
+class JuegoCPU {
+  constructor() {
+    this.casoActual = 0;
+    this.casos = [
+      {
+        titulo: "Operación Aritmética con Escalar",
+        codigoAlma: "funcion calcular(a: entero) -> entero\n    retornar a * 4 + 10\nfin\n\n// Argumento: a = 5 en RCX",
+        instrucciones: [
+          "MOV RAX, RCX       ; RAX = 5",
+          "SHL RAX, 2         ; RAX = 5 * 4 = 20",
+          "ADD RAX, 10        ; RAX = 20 + 10 = 30",
+          "RET                ; Retorno en RAX"
+        ],
+        pregunta: "¿Cuál es el valor final en el registro acumulador RAX?",
+        opciones: ["30 (0x0000001E)", "20 (0x00000014)", "50 (0x00000032)", "10 (0x0000000A)"],
+        correcta: 0,
+        explicacion: "El compilador emite un desplazamiento a la izquierda (SHL 2) que equivale a multiplicar por 4, y luego añade el literal 10."
+      },
+      {
+        titulo: "Acceso a Estructura en Marco de Pila (Stack)",
+        codigoAlma: "estructura Punto\n    x: entero\n    y: entero\nfin\n\np = Punto(15, 25)",
+        instrucciones: [
+          "SUB RSP, 16        ; Reserva 16 bytes en la pila",
+          "MOV [RBP-16], 15   ; Campo p.x (offset -16)",
+          "MOV [RBP-8], 25    ; Campo p.y (offset -8)",
+          "MOV RAX, [RBP-8]   ; Cargar p.y en RAX"
+        ],
+        pregunta: "¿Qué valor queda cargado en RAX tras la instrucción 'MOV RAX, [RBP-8]'?",
+        opciones: ["25 (0x00000019)", "15 (0x0000000F)", "40 (0x00000028)", "0 (0x00000000)"],
+        correcta: 0,
+        explicacion: "En la pila x86-64, los campos contiguos de 64 bits ocupan offsets de 8 bytes. [RBP-8] contiene el segundo campo (p.y = 25)."
+      }
+    ];
+  }
+
+  iniciar() {
+    this.renderizar();
+  }
+
+  renderizar() {
+    const cont = document.getElementById('cpuGameContenido');
+    if (!cont) return;
+    const c = this.casos[this.casoActual];
+
+    cont.innerHTML = `
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+            <span style="font-family: var(--font-mono); font-weight: 600; color: #fff;">${c.titulo}</span>
+            <span class="tech-badge tech-badge-amber">SIMULADOR x86_64</span>
+          </div>
+          <div class="memory-lane-title">Código Fuente Alma</div>
+          <pre class="code-pre" style="margin-bottom: 1rem; border-radius: 4px;"><code>${c.codigoAlma}</code></pre>
+          <div class="memory-lane-title">Instrucciones de Máquina Emitidas</div>
+          <pre class="code-pre" style="border-radius: 4px; background: #040306; color: #67e8f9;"><code>${c.instrucciones.join('\n')}</code></pre>
+        </div>
+
+        <div>
+          <div class="memory-lane-title">Estado de Registros de CPU de 64 Bits</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 1.25rem;">
+            <div class="memory-cell"><div class="memory-cell-label">RAX (Acumulador)</div><div class="memory-cell-val" id="regRAX">0x00000000</div></div>
+            <div class="memory-cell"><div class="memory-cell-label">RCX (Arg 1)</div><div class="memory-cell-val">0x00000005</div></div>
+            <div class="memory-cell"><div class="memory-cell-label">RSP (Stack Pointer)</div><div class="memory-cell-val">0x7FFC08F0</div></div>
+            <div class="memory-cell"><div class="memory-cell-label">RBP (Base Pointer)</div><div class="memory-cell-val">0x7FFC0900</div></div>
+          </div>
+
+          <div style="font-family: var(--font-mono); font-size: 0.82rem; color: #fff; margin-bottom: 0.75rem;">
+            ${c.pregunta}
+          </div>
+          <div class="quiz-options-list">
+            ${c.opciones.map((op, idx) => `
+              <button class="quiz-option-btn" onclick="window.juegoCPU.responder(${idx})">
+                <span style="font-family: var(--font-mono); color: var(--text-dim); margin-right: 8px;">[0${idx + 1}]</span>
+                ${op}
+              </button>
+            `).join('')}
+          </div>
+          <div id="cpuFeedback" style="margin-top: 15px; font-family: var(--font-mono); font-size: 0.85rem;"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  responder(idx) {
+    const c = this.casos[this.casoActual];
+    const fb = document.getElementById('cpuFeedback');
+    const btns = document.querySelectorAll('#cpuGameContenido .quiz-option-btn');
+    btns.forEach(b => b.disabled = true);
+
+    if (idx === c.correcta) {
+      btns[idx].classList.add('correct');
+      fb.innerHTML = `<span style="color: var(--status-success);">[CORRECTO]:</span> ${c.explicacion}`;
+      window.gamificacion.sumarXP(35, 'Análisis de registros x86-64');
+      setTimeout(() => {
+        this.casoActual = (this.casoActual + 1) % this.casos.length;
+        this.renderizar();
+      }, 2500);
+    } else {
+      btns[idx].classList.add('wrong');
+      btns[c.correcta].classList.add('correct');
+      fb.innerHTML = `<span style="color: var(--status-error);">[INCORRECTO]:</span> ${c.explicacion}`;
+      window.gamificacion.audio.error();
+      setTimeout(() => {
+        this.casoActual = (this.casoActual + 1) % this.casos.length;
+        this.renderizar();
+      }, 3500);
+    }
+  }
+}
+
 window.juegoMemoria = new JuegoMemoria();
 window.juegoCazaBugs = new JuegoCazaBugs();
 window.juegoLaberinto = new JuegoLaberinto();
+window.juegoTDD = new JuegoTDD();
+window.juegoCPU = new JuegoCPU();

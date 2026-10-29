@@ -6,11 +6,11 @@
    ========================================================================== */
 
 :root {
-  --bg-canvas: #07060a;
-  --bg-surface: #0e0c15;
-  --bg-surface-elevated: #151320;
-  --bg-surface-hover: #1b1928;
-  --bg-glass: rgba(14, 12, 21, 0.85);
+  --bg-canvas: #0a0810;
+  --bg-surface: #110e19;
+  --bg-surface-elevated: #181423;
+  --bg-surface-hover: #1f1a2c;
+  --bg-glass: rgba(10, 8, 16, 0.78);
 
   --border-subtle: rgba(255, 255, 255, 0.07);
   --border-medium: rgba(255, 255, 255, 0.12);
@@ -28,7 +28,7 @@
 
   --text-main: #f1f2f6;
   --text-muted: #8b92a2;
-  --text-dim: #555b6a;
+  --text-dim: #7d869c; /* contraste >= 4,5:1 sobre todos los fondos (WCAG 1.4.3) */
 
   --terminal-bg: #040306;
   --code-bg: #09080e;
@@ -38,7 +38,8 @@
   --status-warning: #f59e0b;
   --status-info: #60a5fa;
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Bricolage Grotesque', var(--font-sans);
   --font-mono: 'JetBrains Mono', 'Fira Code', Menlo, Monaco, Consolas, monospace;
 
   --radius-xs: 3px;
@@ -71,11 +72,9 @@ body {
   flex-direction: column;
   overflow-x: hidden;
   background-color: var(--bg-canvas);
-  background-image: 
-    radial-gradient(ellipse at 50% 0%, rgba(109, 74, 255, 0.14) 0%, transparent 65%),
-    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-  background-size: 100% 100%, 40px 40px, 40px 40px;
+  background-image:
+    radial-gradient(60rem 36rem at 78% -8%, rgba(109, 74, 255, 0.20), transparent 70%),
+    radial-gradient(40rem 28rem at 8% 18%, rgba(255, 181, 71, 0.06), transparent 70%);
   background-attachment: fixed;
 }
 
@@ -84,6 +83,7 @@ body {
    ========================================================================== */
 h1, h2, h3, h4, h5 {
   color: #ffffff;
+  font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.2;
@@ -295,9 +295,14 @@ code, pre {
   animation: fadeInView 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Con movimiento activo, GSAP coordina la entrada de cada vista. */
+.mov .view-section.active {
+  animation: none;
+}
+
 @keyframes fadeInView {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* ==========================================================================
@@ -341,8 +346,9 @@ code, pre {
 }
 
 .hero-title-gradient {
-  background: linear-gradient(135deg, #ffffff 50%, var(--alma-violet-light) 80%, var(--alma-amber) 100%);
+  background: linear-gradient(100deg, #ffffff 8%, var(--alma-violet-light) 55%, var(--alma-amber) 100%);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
@@ -1165,12 +1171,12 @@ code, pre {
 }
 
 /* Resaltador de sintaxis */
-.kw { color: #c084fc; font-weight: 600; }
-.str { color: #86efac; }
-.num { color: #fde047; }
-.comm { color: #64748b; font-style: italic; }
-.fn { color: #67e8f9; }
-.typ { color: #f472b6; }
+.kw { color: #a895ff; font-weight: 600; }
+.str { color: #ffc56b; }
+.num { color: #ff9e7a; }
+.comm { color: #8881a4; font-style: italic; }
+.fn { color: #8ec8ff; }
+.typ { color: #e0a6ff; }
 
 /* ==========================================================================
    PIE DE PÁGINA

@@ -6,12 +6,37 @@
   <title>Alma — Lenguaje de Programación en Español</title>
   <meta name="description" content="Alma es un lenguaje de programación de propósito general en español, con compilador nativo propio x86_64 PE, tipado gradual y control de memoria explícito por valor y referencia.">
   <link rel="icon" type="image/svg+xml" href="assets/marca/alma-icono-app.svg">
-  <link rel="stylesheet" href="css/styles.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/movimiento.css">
+  <script>
+    /* Decide el modo de movimiento antes de pintar, para evitar destellos.
+       Si GSAP no llega en 2,5 s, se vuelve al modo estático y todo queda visible. */
+    (function () {
+      var raiz = document.documentElement, pref = null, vista = null;
+      try { pref = localStorage.getItem('alma-movimiento'); vista = sessionStorage.getItem('alma-intro'); } catch (e) {}
+      // La elección explícita en el botón «Movimiento» prevalece sobre la del sistema operativo.
+      if (pref === 'reducido' || (pref !== 'completo' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+      raiz.classList.add('mov');
+      if (!vista) raiz.classList.add('mov-intro');
+      setTimeout(function () { if (!window.gsap) raiz.classList.remove('mov', 'mov-intro'); }, 2500);
+    })();
+  </script>
 </head>
 <body>
+
+  <!-- Capa de entrada: la llama se enciende y aterriza en la cabecera (solo en la primera visita de la sesión) -->
+  <div class="intro" id="intro" aria-hidden="true">
+    <svg class="intro-llama" id="introLlama" viewBox="0 0 64 64">
+      <path class="intro-llama-trazo" d="M32 4C36 16 50 22 50 38a18 18 0 0 1-36 0c0-9 5-14 9-18 1 6 4 9 7 10-2-9 0-18 2-26z"/>
+      <path class="intro-llama-cuerpo" d="M32 4C36 16 50 22 50 38a18 18 0 0 1-36 0c0-9 5-14 9-18 1 6 4 9 7 10-2-9 0-18 2-26z"/>
+      <circle class="intro-llama-nucleo" cx="32" cy="40" r="9"/>
+    </svg>
+    <div class="intro-palabra" id="introPalabra">alma</div>
+    <div class="intro-pista">Pulsa cualquier tecla para saltar</div>
+  </div>
 
   <!-- ======================================================================
        BARRA DE NAVEGACIÓN SUPERIOR (INGENIERÍA Y TELEMETRÍA)
@@ -19,7 +44,7 @@
   <header class="header-nav">
     <div class="nav-container">
       <a href="#" class="brand-link" data-goto="inicio">
-        <img src="assets/marca/alma-logo.svg" alt="Alma" class="brand-logo-img">
+        <img src="assets/marca/alma-logo-oscuro.svg" alt="" class="brand-logo-img" id="brandLogo">
         <span>Alma</span>
         <div class="brand-telemetry">
           <span class="status-dot status-dot-active"></span>
@@ -28,6 +53,7 @@
       </a>
 
       <ul class="nav-links" id="navLinks">
+        <li class="nav-indicador" id="navIndicador" aria-hidden="true"></li>
         <li>
           <button class="nav-tab-btn active" data-view="inicio">
             <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
@@ -59,12 +85,17 @@
           <span class="status-dot status-dot-amber"></span>
           <span>XP: 0 &bull; NIVEL 1</span>
         </div>
+        <button type="button" class="btn-movimiento" id="btnMovimiento" aria-pressed="false" title="Activar o reducir las animaciones">
+          <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M2 12c2.5-5 5-5 7.5 0s5 5 7.5 0 3.5-3.5 5-2"></path></svg>
+          <span class="btn-movimiento-texto">Movimiento</span>
+        </button>
         <a href="https://github.com/Auralix-Studio/alma" target="_blank" rel="noopener noreferrer" class="btn-github">
           <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg>
           <span>GitHub</span>
         </a>
       </div>
     </div>
+    <div class="progreso-scroll" aria-hidden="true"><span id="progresoScroll"></span></div>
   </header>
 
   <!-- ======================================================================
@@ -72,20 +103,29 @@
        ====================================================================== -->
   <main class="view-section active" id="view-inicio">
     <section class="hero-grid">
-      <div>
-        <div class="hero-tag">
+      <canvas class="hero-campo" id="heroCampo" aria-hidden="true"></canvas>
+      <div class="hero-texto">
+        <div class="hero-tag" data-entra>
           <span class="status-dot status-dot-amber"></span>
           <span>Ecosistema Auralix &bull; Arquitectura de Compilación</span>
         </div>
-        <h1 class="hero-title">
-          Ingeniería de sistemas <br>
-          <span class="hero-title-gradient">sin la barrera del inglés.</span>
+        <h1 class="hero-title" data-entra>
+          <span class="hero-linea" data-dividir>Ingeniería de sistemas</span>
+          <span class="hero-linea hero-title-gradient" data-dividir>sin la barrera del inglés.</span>
         </h1>
-        <p class="hero-description">
+        <p class="traductor" data-entra>
+          <span class="sr-only">Las palabras clave de Alma están en español: while es mientras, function es funcion, return es retornar.</span>
+          <span class="traductor-par" aria-hidden="true">
+            <code class="traductor-en" id="tradEn">while</code>
+            <span class="traductor-flecha">&rarr;</span>
+            <code class="traductor-es" id="tradEs">mientras</code>
+          </span>
+        </p>
+        <p class="hero-description" data-entra>
           Alma es un lenguaje de propósito general con tipado gradual, semántica de memoria explícita (copia por valor vs. alias por referencia), representación intermedia (IR) y generación directa de binarios ejecutables Windows x86-64 sin dependencias externas.
         </p>
 
-        <div class="hero-actions">
+        <div class="hero-actions" data-entra>
           <button class="btn-primary" data-goto="playground">
             <svg class="icon icon-sm" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
             <span>Ejecutar en Navegador</span>
@@ -101,7 +141,7 @@
         </div>
 
         <!-- Terminal Installer -->
-        <div class="terminal-installer">
+        <div class="terminal-installer" data-entra>
           <div class="installer-tabs">
             <button class="installer-tab-btn active" data-os="win">Windows x64 (PowerShell)</button>
             <button class="installer-tab-btn" data-os="linux">Linux x64 / ARM64</button>
@@ -118,14 +158,15 @@
       </div>
 
       <!-- Diagrama de Flujo Arquitectónico -->
-      <div class="architecture-schematic">
+      <div class="architecture-schematic" data-entra data-foco>
         <div class="schematic-header">
           <span>Cadena de Compilación de Alma</span>
           <span>ESTRUCTURA DE SUB-SISTEMAS</span>
         </div>
 
         <div class="pipeline-flow">
-          <div class="pipeline-node">
+          <span class="pipeline-pulso" aria-hidden="true"></span>
+          <a class="pipeline-node" href="#cadena" data-etapa="1">
             <div class="pipeline-node-left">
               <span class="pipeline-node-index">01</span>
               <div>
@@ -134,11 +175,11 @@
               </div>
             </div>
             <span class="tech-badge tech-badge-violet">ZIG 0.16</span>
-          </div>
+          </a>
 
           <div class="pipeline-connector"></div>
 
-          <div class="pipeline-node">
+          <a class="pipeline-node" href="#cadena" data-etapa="2">
             <div class="pipeline-node-left">
               <span class="pipeline-node-index">02</span>
               <div>
@@ -147,11 +188,11 @@
               </div>
             </div>
             <span class="tech-badge tech-badge-violet">ESTÁTICO</span>
-          </div>
+          </a>
 
           <div class="pipeline-connector"></div>
 
-          <div class="pipeline-node">
+          <a class="pipeline-node" href="#cadena" data-etapa="3">
             <div class="pipeline-node-left">
               <span class="pipeline-node-index">03</span>
               <div>
@@ -160,11 +201,11 @@
               </div>
             </div>
             <span class="tech-badge tech-badge-amber">IR PROPIO</span>
-          </div>
+          </a>
 
           <div class="pipeline-connector"></div>
 
-          <div class="pipeline-node">
+          <a class="pipeline-node" href="#cadena" data-etapa="4">
             <div class="pipeline-node-left">
               <span class="pipeline-node-index">04</span>
               <div>
@@ -173,29 +214,48 @@
               </div>
             </div>
             <span class="tech-badge tech-badge-amber">NATIVO DIRECTO</span>
-          </div>
+          </a>
         </div>
+        <p class="schematic-pie">Pulsa una etapa para verla con datos reales</p>
+      </div>
+    </section>
+
+    <!-- Del código a la máquina: recorrido guiado por el scroll con salida real del compilador -->
+    <section class="cadena" id="cadena" aria-labelledby="cadenaTitulo">
+      <header class="seccion-cabecera" data-revelar>
+        <span class="seccion-num">01</span>
+        <div>
+          <h2 class="section-title" id="cadenaTitulo">Del código a la máquina</h2>
+          <p class="section-subtitle">
+            Sigue tres líneas de Alma por el compilador, desde el texto hasta los bytes que ejecuta el procesador. Todo lo que aparece es salida real de <code>alma</code>, no una ilustración.
+          </p>
+        </div>
+      </header>
+      <div class="cadena-escenario" id="cadenaEscenario">
+        <ol class="cadena-riel" id="cadenaRiel" aria-label="Etapas del compilador"></ol>
+        <div class="cadena-lienzo" id="cadenaLienzo"></div>
       </div>
     </section>
 
     <!-- Comparativa de Memoria: Estructura vs Modelo -->
     <section class="memory-comparison-section">
-      <div class="section-label">
-        <svg class="icon icon-sm" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
-        <span>Semántica de Memoria</span>
-      </div>
-      <h2 class="section-title">Valor frente a Referencia</h2>
-      <p class="section-subtitle">
-        Eliminación de efectos secundarios imprevistos mediante contratos semánticos explícitos en tiempo de diseño:
-      </p>
+      <header class="seccion-cabecera" data-revelar>
+        <span class="seccion-num">02</span>
+        <div>
+          <h2 class="section-title">Valor frente a Referencia</h2>
+          <p class="section-subtitle">
+            Eliminación de efectos secundarios imprevistos mediante contratos semánticos explícitos en tiempo de diseño. Mira qué pasa en memoria, línea a línea:
+          </p>
+        </div>
+      </header>
 
       <div class="comparison-grid">
-        <div class="code-spec-card">
+        <div class="code-spec-card" data-revelar data-foco>
           <div class="code-spec-header">
             <span>estructura &bull; Semántica por Valor</span>
-            <span class="tech-badge tech-badge-violet">COPIA EN STACK</span>
+            <span class="tech-badge tech-badge-violet">COPIA POR VALOR</span>
           </div>
-          <pre class="code-pre"><code class="language-alma">estructura Vector3D
+          <pre class="code-pre"><code class="language-alma" data-lineas>estructura Vector3D
     x: decimal
     y: decimal
     z: decimal
@@ -203,18 +263,47 @@ fin
 
 funcion principal()
     a = Vector3D(1.0, 2.0, 3.0)
-    b = a            // 'estructura' realiza copia profunda
+    b = a            // 'estructura' se copia (valor)
     b.x = 99.0
     imprimir(a.x)    // 1.0  — 'a' permanece invariante
 fin</code></pre>
+          <div class="mem-diagrama" data-mem="valor">
+            <svg class="mem-svg" viewBox="0 0 320 150" role="img" aria-labelledby="memValorTitulo">
+              <title id="memValorTitulo">a y b son dos copias independientes: cambiar b.x no cambia a.x</title>
+              <text class="mem-rotulo" x="16" y="16">variables</text>
+              <g class="mem-caja" data-caja="a">
+                <rect x="16" y="28" width="124" height="104" rx="8"/>
+                <text class="mem-cab" x="28" y="50">a &middot; Vector3D</text>
+                <text class="mem-campo" x="28" y="78">x</text><text class="mem-valor" x="128" y="78" text-anchor="end" data-campo="a.x">1.0</text>
+                <text class="mem-campo" x="28" y="100">y</text><text class="mem-valor" x="128" y="100" text-anchor="end">2.0</text>
+                <text class="mem-campo" x="28" y="122">z</text><text class="mem-valor" x="128" y="122" text-anchor="end">3.0</text>
+              </g>
+              <g class="mem-copia" data-copia>
+                <path d="M144 80 H176" />
+                <path d="M170 75 L176 80 L170 85" />
+                <text class="mem-rotulo" x="160" y="70" text-anchor="middle">copia</text>
+              </g>
+              <g class="mem-caja" data-caja="b">
+                <rect x="180" y="28" width="124" height="104" rx="8"/>
+                <text class="mem-cab" x="192" y="50">b &middot; Vector3D</text>
+                <text class="mem-campo" x="192" y="78">x</text><text class="mem-valor mem-valor-cambio" x="292" y="78" text-anchor="end" data-campo="b.x">99.0</text>
+                <text class="mem-campo" x="192" y="100">y</text><text class="mem-valor" x="292" y="100" text-anchor="end">2.0</text>
+                <text class="mem-campo" x="192" y="122">z</text><text class="mem-valor" x="292" y="122" text-anchor="end">3.0</text>
+              </g>
+            </svg>
+            <div class="mem-pie">
+              <span class="mem-salida"><code>imprimir(a.x)</code> <strong data-salida>1.0</strong></span>
+              <button type="button" class="mem-repetir">Repetir</button>
+            </div>
+          </div>
         </div>
 
-        <div class="code-spec-card">
+        <div class="code-spec-card" data-revelar data-foco>
           <div class="code-spec-header">
             <span>modelo &bull; Semántica por Referencia</span>
-            <span class="tech-badge tech-badge-amber">PUNTERO COMPARTIDO</span>
+            <span class="tech-badge tech-badge-amber">REFERENCIA COMPARTIDA</span>
           </div>
-          <pre class="code-pre"><code class="language-alma">modelo Contador
+          <pre class="code-pre"><code class="language-alma" data-lineas>modelo Contador
     total: entero
 
     funcion incrementar()
@@ -228,13 +317,41 @@ funcion principal()
     d.incrementar()
     imprimir(c.total)  // 1  — 'c' refleja la mutación
 fin</code></pre>
+          <div class="mem-diagrama" data-mem="referencia">
+            <svg class="mem-svg" viewBox="0 0 320 150" role="img" aria-labelledby="memRefTitulo">
+              <title id="memRefTitulo">c y d apuntan a la misma instancia de Contador: incrementar desde d también cambia c.total</title>
+              <text class="mem-rotulo" x="16" y="16">variables</text>
+              <text class="mem-rotulo" x="180" y="16">instancia</text>
+              <g class="mem-var" data-var="c"><rect x="16" y="34" width="60" height="34" rx="6"/><text x="46" y="56" text-anchor="middle">c</text></g>
+              <g class="mem-var" data-var="d"><rect x="16" y="92" width="60" height="34" rx="6"/><text x="46" y="114" text-anchor="middle">d</text></g>
+              <path class="mem-flecha" data-flecha="c" d="M76 51 C128 51 128 80 176 80"/>
+              <path class="mem-flecha" data-flecha="d" d="M76 109 C128 109 128 80 176 80"/>
+              <g class="mem-caja mem-caja-instancia" data-caja="instancia">
+                <rect x="180" y="40" width="124" height="80" rx="8"/>
+                <text class="mem-cab" x="192" y="62">Contador</text>
+                <text class="mem-campo" x="192" y="98">total</text><text class="mem-valor mem-valor-cambio" x="292" y="98" text-anchor="end" data-campo="total">1</text>
+              </g>
+              <circle class="mem-puerto" cx="178" cy="80" r="4"/>
+            </svg>
+            <div class="mem-pie">
+              <span class="mem-salida"><code>imprimir(c.total)</code> <strong data-salida>1</strong></span>
+              <button type="button" class="mem-repetir">Repetir</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- Matriz de Especificaciones Técnicas -->
+    <header class="seccion-cabecera" data-revelar>
+      <span class="seccion-num">03</span>
+      <div>
+        <h2 class="section-title">Capacidades del toolchain</h2>
+        <p class="section-subtitle">Compilador, librería estándar y herramientas que acompañan al lenguaje.</p>
+      </div>
+    </header>
     <section class="specs-matrix">
-      <div class="spec-matrix-cell">
+      <div class="spec-matrix-cell" data-revelar data-foco>
         <div class="spec-cell-header">
           <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="14" x2="23" y2="14"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="14" x2="4" y2="14"></line></svg>
           <span>Emisión Binaria x86-64</span>
@@ -242,7 +359,7 @@ fin</code></pre>
         <p>Generación PE/COFF directa sin ensamblador ni enlazador externo. Emite código máquina x86-64 con alineación de llamadas al sistema y gestión de registros.</p>
       </div>
 
-      <div class="spec-matrix-cell">
+      <div class="spec-matrix-cell" data-revelar data-foco>
         <div class="spec-cell-header">
           <svg class="icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
           <span>Tipado Gradual y Análisis</span>
@@ -250,7 +367,7 @@ fin</code></pre>
         <p>Inferencia estática de tipos con anotaciones opcionales en parámetros y firmas de retorno. Detección temprana de incompatibilidad y aridad en <code>alma analizar</code>.</p>
       </div>
 
-      <div class="spec-matrix-cell">
+      <div class="spec-matrix-cell" data-revelar data-foco>
         <div class="spec-cell-header">
           <svg class="icon" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
           <span>Verificación Diferencial</span>
@@ -258,7 +375,7 @@ fin</code></pre>
         <p>Suite de pruebas continuas que contrasta byte a byte el comportamiento del intérprete frente a los backends C y propio en cada confirmación de código.</p>
       </div>
 
-      <div class="spec-matrix-cell">
+      <div class="spec-matrix-cell" data-revelar data-foco>
         <div class="spec-cell-header">
           <svg class="icon" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
           <span>Sistema Modular de Paquetes</span>
@@ -266,7 +383,7 @@ fin</code></pre>
         <p>Aislamiento de símbolos con <code>importar ... desde</code> y control de dependencias mediante el manifiesto formal <code>alma.paquete</code>.</p>
       </div>
 
-      <div class="spec-matrix-cell">
+      <div class="spec-matrix-cell" data-revelar data-foco>
         <div class="spec-cell-header">
           <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
           <span>Librería de Sistemas y TLS</span>
@@ -274,7 +391,7 @@ fin</code></pre>
         <p>Implementación estándar de E/S de archivos, serialización JSON y cliente HTTP/HTTPS con cifrado TLS nativo sin dependencias de OpenSSL.</p>
       </div>
 
-      <div class="spec-matrix-cell">
+      <div class="spec-matrix-cell" data-revelar data-foco>
         <div class="spec-cell-header">
           <svg class="icon" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
           <span>Tooling Oficial para IDEs</span>
@@ -308,6 +425,7 @@ fin</code></pre>
         <div class="docs-menu-group">
           <div class="docs-menu-title">Especificación del Lenguaje</div>
           <ul class="docs-menu-list">
+            <li><span class="docs-menu-item" data-doc="ebnf">Gramática Formal EBNF</span></li>
             <li><span class="docs-menu-item" data-doc="tipos">Tipado Gradual y Constantes</span></li>
             <li><span class="docs-menu-item" data-doc="control">Estructuras de Control</span></li>
             <li><span class="docs-menu-item" data-doc="funciones">Funciones y Recursión</span></li>
@@ -315,6 +433,7 @@ fin</code></pre>
             <li><span class="docs-menu-item" data-doc="objetos">Estructura vs. Modelo</span></li>
             <li><span class="docs-menu-item" data-doc="metodos">Métodos y Receptor 'yo'</span></li>
             <li><span class="docs-menu-item" data-doc="errores">Manejo Estructurado de Errores</span></li>
+            <li><span class="docs-menu-item" data-doc="concurrencia">Concurrencia y Asincronía</span></li>
           </ul>
         </div>
 
@@ -324,6 +443,8 @@ fin</code></pre>
             <li><span class="docs-menu-item" data-doc="modulos">Módulos y Paquetes</span></li>
             <li><span class="docs-menu-item" data-doc="stdlib">Librería Estándar</span></li>
             <li><span class="docs-menu-item" data-doc="compilador">Backends Nativo y C</span></li>
+            <li><span class="docs-menu-item" data-doc="ir-pe">Representación Intermedia (IR)</span></li>
+            <li><span class="docs-menu-item" data-doc="diagnosticos">Diagnósticos y Errores</span></li>
           </ul>
         </div>
       </aside>
@@ -375,6 +496,39 @@ fin</code></pre>
 fin</code></pre>
           <p>Ejecución desde el terminal:</p>
           <pre class="code-pre"><code>alma ejecutar principal.alma</code></pre>
+        </article>
+
+        <!-- 3.1 Gramática EBNF -->
+        <article class="doc-article" id="doc-ebnf">
+          <h2>Gramática Formal EBNF y Precedencia</h2>
+          <p>La sintaxis de Alma se define mediante una gramática libre de contexto procesada por un parser recursivo descendente con precedencia de operadores:</p>
+          <pre class="code-pre"><code>Programa       ::= Declaracion*
+Declaracion    ::= FuncionDecl | TipoDecl | Sentencia
+FuncionDecl    ::= "funcion" Identificador "(" Parametros? ")" ( "->" Tipo )? Bloque
+TipoDecl       ::= ( "estructura" | "modelo" ) Identificador BloqueTipo
+BloqueTipo     ::= ( CampoDecl | FuncionDecl )* "fin"
+Sentencia      ::= Asignacion | Condicional | BucleMientras | BuclePara | Retorno | Lanzar | Intentar
+Condicional    ::= "si" Expresion Bloque ( "sino si" Expresion Bloque )* ( "sino" Bloque )? "fin"
+BucleMientras  ::= "mientras" Expresion Bloque "fin"
+BuclePara      ::= "para" Identificador "en" Expresion Bloque "fin"
+Bloque         ::= Sentencia* ( "fin" )?</code></pre>
+
+          <h3>Tabla de Precedencia y Asociatividad de Operadores</h3>
+          <table class="doc-table">
+            <thead>
+              <tr><th>Nivel</th><th>Operador</th><th>Descripción</th><th>Asociatividad</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>1 (Mayor)</td><td><code>.</code>, <code>[ ]</code>, <code>( )</code></td><td>Acceso a miembro, indexación, invocación</td><td>Izquierda a derecha</td></tr>
+              <tr><td>2</td><td><code>!</code></td><td>Negación lógica unaria</td><td>Derecha a izquierda</td></tr>
+              <tr><td>3</td><td><code>*</code>, <code>/</code>, <code>%</code></td><td>Multiplicación, división entera, módulo exacto</td><td>Izquierda a derecha</td></tr>
+              <tr><td>4</td><td><code>+</code>, <code>-</code></td><td>Suma, concatenación de texto, resta</td><td>Izquierda a derecha</td></tr>
+              <tr><td>5</td><td><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></td><td>Comparaciones relacionales de magnitud</td><td>Izquierda a derecha</td></tr>
+              <tr><td>6</td><td><code>==</code>, <code>!=</code></td><td>Igualdad y desigualdad de valor o puntero</td><td>Izquierda a derecha</td></tr>
+              <tr><td>7</td><td><code>&amp;&amp;</code></td><td>Conjunción lógica con cortocircuito</td><td>Izquierda a derecha</td></tr>
+              <tr><td>8 (Menor)</td><td><code>||</code></td><td>Disyunción lógica con cortocircuito</td><td>Izquierda a derecha</td></tr>
+            </tbody>
+          </table>
         </article>
 
         <!-- 4. Tipos -->
@@ -489,6 +643,25 @@ funcion principal()
 fin</code></pre>
         </article>
 
+        <!-- 10.1 Concurrencia -->
+        <article class="doc-article" id="doc-concurrencia">
+          <h2>Concurrencia y Asincronía</h2>
+          <p>Alma introduce primitivas nativas de asincronía para operaciones de E/S y paralelismo:</p>
+          <pre class="code-pre"><code class="language-alma">asincrona funcion descargar_datos(url: texto) -> texto
+    respuesta = esperar red.obtener(url)
+    retornar respuesta.cuerpo
+fin
+
+funcion principal()
+    tarea = hilo descargar_datos("https://api.auralix.dev/estado")
+    datos = esperar tarea
+    imprimir("Respuesta obtenida: " + datos)
+fin</code></pre>
+          <div class="doc-callout">
+            <strong>Modelo de Ejecución:</strong> En la versión actual del intérprete, <code>asincrona</code> y <code>esperar</code> se resuelven de forma cooperativa y síncrona mediante promesas deterministas. El roadmap incluye un bucle de eventos nativo y subprocesos reales del sistema operativo.
+          </div>
+        </article>
+
         <!-- 11. Módulos -->
         <article class="doc-article" id="doc-modulos">
           <h2>Módulos y Manifiesto de Paquete</h2>
@@ -521,6 +694,39 @@ alma compilar archivo.alma -o salida.exe
 
 // Compilación directa experimental con backend PE x86_64 propio
 alma compilar archivo.alma --backend=propio</code></pre>
+        </article>
+
+        <!-- 14. IR y Backend Propio -->
+        <article class="doc-article" id="doc-ir-pe">
+          <h2>Representación Intermedia (IR) y Emisión PE x86-64</h2>
+          <p>Alma reduce el AST analizado a una Representación Intermedia lineal (3AC / SSA) antes de la emisión de código de máquina:</p>
+          <pre class="code-pre"><code>// Visualizar la representación intermedia de un programa
+alma ir programa.alma</code></pre>
+          <h3>Estructura del Binario PE Generado</h3>
+          <p>El backend propio implementado en <code>codegen_pe.zig</code> genera directamente ejecutables PE/COFF de Windows de 64 bits:</p>
+          <ul>
+            <li><strong>IMAGE_DOS_HEADER:</strong> Cabecera de compatibilidad con stub MS-DOS mínimo.</li>
+            <li><strong>IMAGE_NT_HEADERS64:</strong> Signatura PE, Machine 0x8664 (AMD64), sección <code>.text</code> ejecutable y <code>.rdata</code> de solo lectura.</li>
+            <li><strong>Tabla de Importaciones:</strong> Resuelve dinámicamente símbolos de <code>kernel32.dll</code> (como <code>ExitProcess</code> y <code>WriteFile</code>) sin requerir el SDK de Windows ni MSVC.</li>
+          </ul>
+        </article>
+
+        <!-- 15. Diagnósticos y Errores -->
+        <article class="doc-article" id="doc-diagnosticos">
+          <h2>Diagnósticos y Códigos de Error</h2>
+          <p>Los analizadores estático y dinámico de Alma reportan errores en formato unificado <code>archivo:línea:columna</code>:</p>
+          <table class="doc-table">
+            <thead>
+              <tr><th>Diagnóstico</th><th>Fase</th><th>Causa Típica</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>variable no definida</code></td><td>Semántica</td><td>Uso de un identificador antes de su asignación inicial.</td></tr>
+              <tr><td><code>discrepancia de aridad</code></td><td>Semántica</td><td>Invocación de función con número incorrecto de argumentos.</td></tr>
+              <tr><td><code>reasignación de constante fijo</code></td><td>Semántica</td><td>Intento de mutar una constante sellada en tiempo de compilación.</td></tr>
+              <tr><td><code>desbordamiento aritmético</code></td><td>Runtime / Compilador</td><td>Operación entera i64 fuera del rango representable.</td></tr>
+              <tr><td><code>división entre cero</code></td><td>Runtime / Compilador</td><td>Denominador igual a 0 en enteros o decimales.</td></tr>
+            </tbody>
+          </table>
         </article>
       </section>
     </div>
@@ -615,6 +821,14 @@ fin</textarea>
         <svg class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
         <span>Navegación Autónoma</span>
       </button>
+      <button class="game-nav-btn" data-game="tdd">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        <span>Laboratorio TDD</span>
+      </button>
+      <button class="game-nav-btn" data-game="cpu">
+        <svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="14" x2="23" y2="14"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="14" x2="4" y2="14"></line></svg>
+        <span>Simulador x86-64</span>
+      </button>
     </div>
 
     <!-- SECCIÓN JUEGO 1: DESAFÍO DE MEMORIA -->
@@ -685,6 +899,20 @@ fin</textarea>
         </div>
       </div>
     </div>
+
+    <!-- SECCIÓN JUEGO 4: DESAFÍOS TDD -->
+    <div class="game-section" id="sec-tdd">
+      <div id="tddGameContenido">
+        <!-- Render dinámico en juegos.js -->
+      </div>
+    </div>
+
+    <!-- SECCIÓN JUEGO 5: SIMULADOR CPU X86-64 -->
+    <div class="game-section" id="sec-cpu">
+      <div id="cpuGameContenido">
+        <!-- Render dinámico en juegos.js -->
+      </div>
+    </div>
   </main>
 
   <!-- ======================================================================
@@ -694,7 +922,7 @@ fin</textarea>
     <div class="footer-content">
       <div>
         <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-          <img src="assets/marca/alma-logo.svg" alt="Alma" style="width: 20px; height: 20px;">
+          <img src="assets/marca/alma-logo-oscuro.svg" alt="Alma" style="width: 20px; height: 20px;">
           <strong style="color: #fff; font-size: 1rem; font-family: var(--font-mono);">Alma Toolchain</strong>
         </div>
         <p style="font-size: 0.8rem; color: var(--text-dim);">
@@ -715,7 +943,14 @@ fin</textarea>
   <!-- Scripts -->
   <script src="js/interprete-alma.js"></script>
   <script src="js/juegos.js"></script>
+  <script src="js/resaltado.js"></script>
   <script src="js/docs.js"></script>
+  <script src="js/cadena-datos.js"></script>
+  <script src="js/cadena.js"></script>
+  <!-- GSAP 3.13.0 con verificación de integridad (SRI). Si no carga, el sitio sigue completo y sin animación. -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" integrity="sha384-HOvlOYPIs/zjoIkWUGXkVmXsjr8GuZLV+Q+rcPwmJOVZVpvTSXQChiN4t9Euv9Vc" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js" integrity="sha384-P8VzCVnT9NBUkMrpcIZrJbA7EBjJvh/fJS6PmP+4nLIM284DtsImIv8D0fFjIkeh" crossorigin="anonymous"></script>
+  <script src="js/movimiento.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

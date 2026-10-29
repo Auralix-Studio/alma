@@ -338,7 +338,9 @@ class InterpreteAlma {
       // Asignación de constante 'fijo'
       if (linea.startsWith('fijo ')) {
         const resto = linea.substring(5).trim();
-        const [izq, der] = resto.split('=').map(s => s.trim());
+        const corte = this.indiceAsignacion(resto);
+        const izq = resto.slice(0, corte).trim();
+        const der = resto.slice(corte + 1).trim();
         const valor = this.evaluarExpresion(der, ambito);
         ambito.variables[izq] = this.clonarSiEsValor(valor);
         ambito.constantes.add(izq);
@@ -347,10 +349,10 @@ class InterpreteAlma {
       }
 
       // Asignación de variables o llamadas a métodos
-      if (linea.includes('=') && !linea.startsWith('si ') && !linea.startsWith('mientras ')) {
-        const partes = linea.split('=');
-        const izq = partes[0].trim();
-        const der = partes.slice(1).join('=').trim();
+      const corte = (linea.startsWith('si ') || linea.startsWith('mientras ')) ? -1 : this.indiceAsignacion(linea);
+      if (corte >= 0) {
+        const izq = linea.slice(0, corte).trim();
+        const der = linea.slice(corte + 1).trim();
         const valor = this.evaluarExpresion(der, ambito);
 
         if (izq.includes('.')) {
@@ -383,6 +385,32 @@ class InterpreteAlma {
     }
 
     return null;
+  }
+
+  /**
+   * Posición del '=' de asignación de una sentencia, o -1 si no es asignación.
+   * Ignora los '=' dentro de cadenas, paréntesis o corchetes y los que forman
+   * parte de ==, !=, <= o >=.
+   */
+  indiceAsignacion(linea) {
+    let comilla = null;
+    let profundidad = 0;
+    for (let k = 0; k < linea.length; k++) {
+      const c = linea[k];
+      if (comilla) {
+        if (c === '\\') k++;
+        else if (c === comilla) comilla = null;
+      } else if (c === '"' || c === "'") {
+        comilla = c;
+      } else if (c === '(' || c === '[' || c === '{') {
+        profundidad++;
+      } else if (c === ')' || c === ']' || c === '}') {
+        profundidad--;
+      } else if (c === '=' && profundidad === 0 && !'=!<>'.includes(linea[k - 1]) && linea[k + 1] !== '=') {
+        return k;
+      }
+    }
+    return -1;
   }
 
   ejecutarSi(lineas, inicio, fin, ambito) {
@@ -457,6 +485,16 @@ class InterpreteAlma {
     return null;
   }
 
+  esLiteralTexto(expr) {
+    const comilla = expr[0];
+    if ((comilla !== '"' && comilla !== "'") || expr.length < 2 || expr[expr.length - 1] !== comilla) return false;
+    for (let k = 1; k < expr.length - 1; k++) {
+      if (expr[k] === '\\') k++;
+      else if (expr[k] === comilla) return false;
+    }
+    return true;
+  }
+
   evaluarExpresion(expr, ambito) {
     expr = expr.trim();
     if (!expr) return null;
@@ -466,8 +504,8 @@ class InterpreteAlma {
     if (expr === 'falso') return false;
     if (expr === 'nulo') return null;
 
-    // String literal
-    if ((expr.startsWith('"') && expr.endsWith('"')) || (expr.startsWith("'") && expr.endsWith("'"))) {
+    // String literal: la comilla final debe cerrar la inicial ("a" + "b" no es un literal)
+    if (this.esLiteralTexto(expr)) {
       return expr.substring(1, expr.length - 1);
     }
 

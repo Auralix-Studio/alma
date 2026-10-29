@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "test": "node test/test-sitio.mjs",
-    "serve": "python -m http.server 8000"
+    "serve": "python -m http.server 8000",
+    "cadena": "node herramientas/generar-cadena.mjs",
+    "medir": "node herramientas/medir-movimiento.mjs http://localhost:8000/ --json=medicion.json"
   },
   "author": "Auralix Studio",
   "license": "MIT"

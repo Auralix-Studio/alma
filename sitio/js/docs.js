@@ -33,7 +33,9 @@ class GestorDocumentacion {
 
     // Mostrar contenido
     document.querySelectorAll('.doc-article').forEach(art => {
-      art.classList.toggle('active', art.id === `doc-${docId}`);
+      const visible = art.id === `doc-${docId}`;
+      art.classList.toggle('active', visible);
+      if (visible && window.motorMovimiento) window.motorMovimiento.revelarArticulo(art);
     });
 
     // Scroll arriba en el panel de lectura
@@ -93,54 +95,16 @@ class GestorDocumentacion {
   resaltarSintaxisEnDocs() {
     const bloques = document.querySelectorAll('pre code.language-alma, pre.code-pre code');
     bloques.forEach(bloque => {
-      let html = bloque.textContent;
-      html = this.resaltarCodigoAlma(html);
-      bloque.innerHTML = html;
+      const html = this.resaltarCodigoAlma(bloque.textContent);
+      // data-lineas: cada línea queda en su propio span para poder señalarla (diagramas de memoria).
+      bloque.innerHTML = bloque.hasAttribute('data-lineas')
+        ? html.split('\n').map(l => `<span class="linea">${l}</span>`).join('\n')
+        : html;
     });
   }
 
   resaltarCodigoAlma(codigo) {
-    // Escapar HTML primero
-    let seguro = codigo
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-
-    // Comentarios //
-    seguro = seguro.replace(/(\/\/.*$)/gm, '<span class="comm">$1</span>');
-
-    // Cadenas "texto"
-    seguro = seguro.replace(/(".*?"|'.*?')(?!span)/g, '<span class="str">$1</span>');
-
-    // Palabras clave
-    const keywords = [
-      'funcion', 'estructura', 'modelo', 'si', 'sino si', 'sino', 'mientras', 'para',
-      'en', 'fin', 'retornar', 'fijo', 'intentar', 'capturar', 'lanzar', 'importar',
-      'desde', 'asincrona', 'esperar', 'hilo', 'yo', 'verdadero', 'falso', 'nulo'
-    ];
-    keywords.forEach(kw => {
-      const reg = new RegExp(`\\b(${kw})\\b(?![^<]*>)`, 'g');
-      seguro = seguro.replace(reg, '<span class="kw">$1</span>');
-    });
-
-    // Tipos nativos
-    const tipos = ['entero', 'decimal', 'texto', 'logico', 'lista', 'diccionario'];
-    tipos.forEach(t => {
-      const reg = new RegExp(`\\b(${t})\\b(?![^<]*>)`, 'g');
-      seguro = seguro.replace(reg, '<span class="typ">$1</span>');
-    });
-
-    // Funciones estándar globales
-    const funciones = ['imprimir', 'longitud', 'agregar', 'rango', 'tiene', 'claves', 'error', 'texto'];
-    funciones.forEach(fn => {
-      const reg = new RegExp(`\\b(${fn})\\b(?=\\()(?![^<]*>)`, 'g');
-      seguro = seguro.replace(reg, '<span class="fn">$1</span>');
-    });
-
-    // Números
-    seguro = seguro.replace(/\b(\d+(\.\d+)?)\b(?![^<]*>)/g, '<span class="num">$1</span>');
-
-    return seguro;
+    return window.resaltarAlma(codigo);
   }
 }
 

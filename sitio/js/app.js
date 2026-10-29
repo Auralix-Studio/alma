@@ -16,11 +16,15 @@ document.addEventListener('DOMContentLoaded', () => {
       sec.classList.toggle('active', sec.id === `view-${vistaId}`);
     });
 
+    if (window.motorMovimiento) window.motorMovimiento.entrarVista(vistaId);
+
     // Inicializaciones bajo demanda
     if (vistaId === 'juegos') {
-      window.juegoMemoria.iniciar();
-      window.juegoCazaBugs.iniciar();
-      window.juegoLaberinto.iniciar();
+      if (window.juegoMemoria) window.juegoMemoria.iniciar();
+      if (window.juegoCazaBugs) window.juegoCazaBugs.iniciar();
+      if (window.juegoLaberinto) window.juegoLaberinto.iniciar();
+      if (window.juegoTDD) window.juegoTDD.iniciar();
+      if (window.juegoCPU) window.juegoCPU.iniciar();
     }
 
     // Scroll to top
@@ -58,7 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 3. Pestañas de Instalación
-  const installTabs = document.querySelectorAll('.install-tab-btn');
+  const installTabs = document.querySelectorAll('.installer-tab-btn');
   const installCommands = {
     win: 'irm https://raw.githubusercontent.com/Auralix-Studio/alma/main/distribucion/instalar.ps1 | iex',
     linux: 'curl -fsSL https://raw.githubusercontent.com/Auralix-Studio/alma/main/distribucion/instalar.sh | sh',
@@ -196,15 +200,15 @@ fin`
   if (btnEjecutar && editor && terminal) {
     btnEjecutar.addEventListener('click', () => {
       const codigo = editor.value;
-      terminal.innerHTML = '<span style="color: #64748b;">Ejecutando con el motor cliente de Alma...</span>';
+      terminal.innerHTML = '<span style="color: var(--text-dim);">Ejecutando con el motor cliente de Alma...</span>';
 
       setTimeout(() => {
         const interprete = new InterpreteAlma();
         const res = interprete.ejecutar(codigo);
 
         if (res.exito) {
-          terminal.innerHTML = res.salida ? 
-            `<span style="color: #4ade80;">${escapar(res.salida)}</span>` : 
+          terminal.innerHTML = res.salida ?
+            res.salida.split('\n').map(l => `<span class="linea-salida" style="color: #4ade80;">${escapar(l)}</span>`).join('') :
             '<span style="color: #94a3b8;">(El programa finalizó correctamente sin imprimir salida)</span>';
           window.gamificacion.sumarXP(10, 'Código ejecutado en Playground');
         } else {
@@ -213,14 +217,19 @@ fin`
         }
 
         if (metaTime) metaTime.textContent = `${res.tiempoMs} ms`;
-        if (metaSteps) metaSteps.textContent = `${res.pasos} pasos`;
+        if (window.motorMovimiento) {
+          window.motorMovimiento.revelarSalida(terminal);
+          window.motorMovimiento.contar(metaSteps, res.pasos, ' pasos');
+        } else if (metaSteps) {
+          metaSteps.textContent = `${res.pasos} pasos`;
+        }
       }, 50);
     });
   }
 
   if (btnLimpiar && terminal) {
     btnLimpiar.addEventListener('click', () => {
-      terminal.innerHTML = '<span style="color: #64748b;">// Terminal lista. Haz clic en "Ejecutar Programa" para correr código Alma.</span>';
+      terminal.innerHTML = '<span style="color: var(--text-dim);">// Terminal lista. Pulse "Ejecutar Código" para iniciar la evaluación...</span>';
       if (metaTime) metaTime.textContent = '0 ms';
       if (metaSteps) metaSteps.textContent = '0 pasos';
     });
@@ -239,10 +248,13 @@ fin`
       const gameId = btn.getAttribute('data-game');
       const sec = document.getElementById(`sec-${gameId}`);
       if (sec) sec.classList.add('active');
+      if (window.motorMovimiento) window.motorMovimiento.revelarBloque(sec);
 
-      if (gameId === 'memoria') window.juegoMemoria.iniciar();
-      if (gameId === 'cazabugs') window.juegoCazaBugs.iniciar();
-      if (gameId === 'laberinto') window.juegoLaberinto.iniciar();
+      if (gameId === 'memoria' && window.juegoMemoria) window.juegoMemoria.iniciar();
+      if (gameId === 'cazabugs' && window.juegoCazaBugs) window.juegoCazaBugs.iniciar();
+      if (gameId === 'laberinto' && window.juegoLaberinto) window.juegoLaberinto.iniciar();
+      if (gameId === 'tdd' && window.juegoTDD) window.juegoTDD.iniciar();
+      if (gameId === 'cpu' && window.juegoCPU) window.juegoCPU.iniciar();
     });
   });
 
