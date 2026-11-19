@@ -90,6 +90,54 @@ CR/LF, se rechazan (evita inyección de cabeceras). **No hay timeout** todavía:
 [la propuesta de red](../propuestas/PROPUESTA-RED-TLS.md). `codificar_url(texto)` codifica todo
 byte fuera de `A-Z a-z 0-9 - _ . ~` como `%XX`.
 
+## `bd` (base de datos SQLite embebida)
+El binario `alma` incluye el motor oficial de SQLite (amalgamación 3.54.1, dominio
+público), compilado por `build.zig`. No hace falta instalar nada ni usar archivos puente:
+el SQL se ejecuta en memoria desde el programa Alma.
+
+| Miembro | Descripción |
+|---|---|
+| `abrir(ruta)` | Abre o crea el archivo de base de datos; devuelve un identificador de conexión (entero). `":memoria:"` crea una base temporal en memoria |
+| `ejecutar(con, sql)` / `ejecutar(con, sql, parametros)` | Ejecuta una o varias sentencias (`CREATE`, `INSERT`, `UPDATE`, `DELETE`, `BEGIN`/`COMMIT`…); devuelve cuántas filas cambiaron |
+| `consultar(con, sql)` / `consultar(con, sql, parametros)` | Ejecuta **una** sentencia y devuelve una lista de diccionarios `columna → valor` |
+| `ultimo_id(con)` | `rowid` de la última fila insertada |
+| `cerrar(con)` | Cierra la conexión; usarla después es un error |
+
+**Parámetros.** Una lista vincula `?` por posición; un diccionario vincula `:nombre`
+(también `@nombre` y `$nombre`). La cantidad debe coincidir con la sentencia. Los valores
+nunca se concatenan dentro del SQL, lo que evita la inyección SQL. Solo se admiten
+parámetros cuando `sql` contiene una sola sentencia.
+
+**Tipos.** `entero` ↔ `INTEGER`, `decimal` ↔ `REAL`, `texto` ↔ `TEXT`, `nulo` ↔ `NULL`;
+`logico` se guarda como 0/1. Un `BLOB` se lee como `texto` con sus bytes. Si dos columnas
+del resultado tienen el mismo nombre, gana la última: en un `JOIN` conviene usar `AS`.
+
+**Configuración del motor.** Claves foráneas activas por defecto
+(`SQLITE_DEFAULT_FOREIGN_KEYS=1`), comillas dobles solo para identificadores
+(`SQLITE_DQS=0`), funciones matemáticas habilitadas y sin carga de extensiones dinámicas.
+
+**Errores.** Los errores de sintaxis, de restricciones (`NOT NULL`, `UNIQUE`, `FOREIGN KEY`)
+y de uso son errores capturables con el mensaje de SQLite, por ejemplo
+`bd: error al ejecutar: FOREIGN KEY constraint failed`.
+
+Abrir un archivo requiere E/S (disponible en `alma ejecutar`), igual que `sistema`.
+`bd` existe solo en el intérprete: `alma compilar` todavía no lo admite. Ejemplo completo:
+[`bd.alma`](../../ejemplos/biblioteca-estandar/bd.alma).
+
+```alma
+importar bd
+
+funcion principal()
+    con = bd.abrir(":memoria:")
+    bd.ejecutar(con, "CREATE TABLE viaje (modo TEXT, minutos REAL)")
+    bd.ejecutar(con, "INSERT INTO viaje VALUES (?, ?)", ["combi", 32.5])
+    para fila en bd.consultar(con, "SELECT modo, AVG(minutos) AS promedio FROM viaje GROUP BY modo")
+        imprimir(fila["modo"] + ": " + texto(fila["promedio"]))
+    fin
+    bd.cerrar(con)
+fin
+```
+
 ## Representación de módulos
 Un módulo importado es un valor de tipo *módulo*: un espacio de nombres con sus miembros
 (funciones y constantes). `matematicas.raiz` resuelve el miembro `raiz`; llamarlo lo ejecuta.

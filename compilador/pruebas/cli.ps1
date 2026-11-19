@@ -14,12 +14,18 @@ function Comprobar([bool]$Condicion, [string]$Mensaje) {
     if (-not $Condicion) { throw $Mensaje }
     $script:comprobaciones++
 }
+# Con 'Stop', la primera línea de stderr corta la ejecución antes de que termine el
+# proceso y $LASTEXITCODE queda con el valor del comando anterior. Con 'Continue'
+# PowerShell espera al proceso y el código de salida es el real.
+function EjecutarNativo([string]$Programa, [string[]]$Argumentos) {
+    $anterior = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $salida = & $Programa @Argumentos 2>&1 } finally { $ErrorActionPreference = $anterior }
+    return @{ Codigo = $LASTEXITCODE; Salida = $salida }
+}
 function Invocar([string[]]$Argumentos) {
-    $salida = $(
-        try { & $Alma @Argumentos 2>&1 } catch { $_ }
-    )
-    $codigo = $LASTEXITCODE
-    return @{ Codigo = $codigo; Texto = ($salida | Out-String).Trim() }
+    $r = EjecutarNativo $Alma $Argumentos
+    return @{ Codigo = $r.Codigo; Texto = ($r.Salida | Out-String).Trim() }
 }
 
 $invalido = Guardar 'constante.alma' @'
@@ -215,11 +221,9 @@ function ProbarErrorRuntime([string]$Nombre, [string]$Cuerpo, [string]$Diagnosti
     $r = Invocar @('compilar', $archivo)
     Comprobar ($r.Codigo -eq 0) "Compilación: $Nombre : $($r.Texto)"
     $binario = Join-Path $casos ($Nombre + '.exe')
-    $salida = $(
-        try { & $binario 2>&1 } catch { $_ }
-    )
-    $codigo = $LASTEXITCODE
-    $texto = ($salida | Out-String -Width 4000)
+    $r = EjecutarNativo $binario @()
+    $codigo = $r.Codigo
+    $texto = ($r.Salida | Out-String -Width 4000)
     Comprobar ($codigo -ne 0 -and ($texto -match $Diagnostico)) "Runtime nativo: $Nombre : $texto"
 }
 

@@ -11,8 +11,10 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
+            .link_libc = true,
         }),
     });
+    agregarSqlite(b, exe.root_module);
     b.installArtifact(exe);
 
     const run_cmd = b.addRunArtifact(exe);
@@ -27,8 +29,10 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/pruebas.zig"),
             .target = target,
             .optimize = optimize,
+            .link_libc = true,
         }),
     });
+    agregarSqlite(b, tests.root_module);
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Corre las pruebas unitarias del compilador");
     test_step.dependOn(&run_tests.step);
@@ -50,4 +54,22 @@ pub fn build(b: *std.Build) void {
     run_diferencial.has_side_effects = true;
     const diferencial_step = b.step("diferencial", "Compara intérprete, backend C y backend propio");
     diferencial_step.dependOn(&run_diferencial.step);
+}
+
+/// SQLite embebido para el módulo `bd`: se compila la amalgamación oficial (un solo
+/// archivo C, dominio público) dentro del binario `alma`, sin bibliotecas externas.
+fn agregarSqlite(b: *std.Build, modulo: *std.Build.Module) void {
+    const sqlite = b.dependency("sqlite", .{});
+    modulo.addIncludePath(sqlite.path(""));
+    modulo.addCSourceFile(.{
+        .file = sqlite.path("sqlite3.c"),
+        .flags = &.{
+            "-DSQLITE_THREADSAFE=0", // el intérprete usa un solo hilo
+            "-DSQLITE_DEFAULT_FOREIGN_KEYS=1", // claves foráneas activas por defecto
+            "-DSQLITE_DQS=0", // comillas dobles solo para identificadores (SQL estándar)
+            "-DSQLITE_OMIT_LOAD_EXTENSION", // sin carga de bibliotecas dinámicas
+            "-DSQLITE_DEFAULT_MEMSTATUS=0",
+            "-DSQLITE_ENABLE_MATH_FUNCTIONS",
+        },
+    });
 }

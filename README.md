@@ -103,7 +103,7 @@ zig build diferencial           # intérprete vs backends nativos
 | **Objetos** | `estructura` (valor) y `modelo` (referencia), construcción, campos, **métodos** con self implícito y `yo` |
 | **Errores** | `intentar` / `capturar (e)` / `lanzar error("…")`, con `e.mensaje` |
 | **Concurrencia** | `asincrona` / `esperar` / `hilo` (semántica cooperativa en el intérprete) |
-| **Librería estándar** | `matematicas`, `cadena`, `sistema` (archivos), `json`, `red` (HTTP/HTTPS) — con `importar` real |
+| **Librería estándar** | `matematicas`, `cadena`, `sistema` (archivos), `json`, `red` (HTTP/HTTPS), `bd` (SQLite embebido) — con `importar` real |
 | **Módulos** | Programas multi-archivo con `importar SIMBOLO desde "ruta"` |
 | **Paquetes** | Manifiesto `alma.paquete` + `alma paquete validar` |
 | **Análisis** | `alma analizar` detecta errores antes de ejecutar: nombres, aridad, contexto, constantes, y **chequeo de tipos gradual** |
@@ -194,6 +194,7 @@ Para instalar el binario `alma` en tu sistema, mirá [`distribucion/`](distribuc
 | [`proyecto-modular/`](ejemplos/proyecto-modular) | Programa en varios archivos (`importar … desde`) |
 | [`stdlib.alma`](ejemplos/biblioteca-estandar/stdlib.alma) | Librería estándar: `matematicas`, `cadena`, `sistema`, `json` |
 | [`red.alma`](ejemplos/biblioteca-estandar/red.alma) | Llamar a una API JSON real por HTTPS (`red` + `json`) |
+| [`bd.alma`](ejemplos/biblioteca-estandar/bd.alma) | Base de datos SQLite: tablas, claves foráneas, parámetros, `JOIN` y `GROUP BY` (`bd`) |
 | [`descargador-tiktok/`](ejemplos/aplicaciones/descargador-tiktok) | Aplicación completa: `red`, `json`, diccionarios y errores |
 
 ## Documentación
