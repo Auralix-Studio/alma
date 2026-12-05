@@ -72,6 +72,35 @@ pub fn build(b: *std.Build) void {
     const ejemplos_step = b.step("ejemplos", "Ejecuta los ejemplos y compara su salida con <nombre>.salida");
     ejemplos_step.dependOn(&run_ejemplos.step);
 
+    // Pruebas de CLI (antes .ps1): comandos, compilación segura, límites, módulos y
+    // backend propio (este último solo se ejecuta en Windows x64; en el resto se omite).
+    const cli = b.addExecutable(.{
+        .name = "pruebas-cli",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("pruebas/cli/cli.zig"),
+            .target = b.graph.host,
+            .optimize = .Debug,
+        }),
+    });
+    const pruebas_cli_step = b.step("pruebas-cli", "Pruebas de CLI: comandos, compilar, límites, módulos y backend propio");
+    const secciones = [_]struct { nombre: []const u8, descripcion: []const u8 }{
+        .{ .nombre = "comandos", .descripcion = "Pruebas de CLI: comandos, errores y runtime nativo" },
+        .{ .nombre = "compilar", .descripcion = "Pruebas de CLI: compilación segura (salida, residuos, --conservar-c)" },
+        .{ .nombre = "limites", .descripcion = "Pruebas de CLI: límites de parser, intérprete, backend C y JSON" },
+        .{ .nombre = "modulos", .descripcion = "Pruebas de CLI: módulos, importaciones y ciclos" },
+        .{ .nombre = "propio", .descripcion = "Pruebas de CLI: backend propio sin Zig en PATH (solo Windows x64)" },
+    };
+    for (secciones) |sec| {
+        const run = b.addRunArtifact(cli);
+        run.addArg(sec.nombre);
+        run.addArtifactArg(exe);
+        _ = run.addOutputDirectoryArg(b.fmt("trabajo-cli-{s}", .{sec.nombre}));
+        run.has_side_effects = true;
+        const paso = b.step(b.fmt("cli-{s}", .{sec.nombre}), sec.descripcion);
+        paso.dependOn(&run.step);
+        pruebas_cli_step.dependOn(&run.step);
+    }
+
     // Motor embebible (src/motor.zig): WebAssembly y bibliotecas Android (.so) sin libc.
     const motor_step = b.step("motor", "Compila el motor: alma.wasm y libalma.so (Android arm64/armv7/x86_64)");
     const motor_optimize: std.builtin.OptimizeMode = if (b.user_input_options.contains("optimize")) optimize else .ReleaseSmall;
