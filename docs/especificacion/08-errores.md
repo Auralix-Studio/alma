@@ -12,7 +12,7 @@ Formato en la CLI: `archivo:línea:col: error de sintaxis [E0101]: mensaje` (igu
 | Límites | E04xx | pasos, memoria, pila, anidamiento |
 | Módulos e importación | E05xx | `modulos.zig`, `importar` |
 
-Notas: el analizador (E02xx) se ejecuta antes que el intérprete, tanto en la CLI como en el motor embebible, así que un nombre no definido sale como E0210; E0301 solo aparece si el analizador no lo detecta antes (por ejemplo, un nombre creado dentro de una rama que no se ejecutó). Los errores de `matematicas` y `red` aún usan el código genérico E0300.
+Notas: el analizador (E02xx) se ejecuta antes que el intérprete, tanto en la CLI como en el motor embebible, así que un nombre no definido sale como E0210; E0301 solo aparece si el analizador no lo detecta antes (por ejemplo, un nombre creado dentro de una rama que no se ejecutó).
 
 
 ## E01xx — Léxico y sintaxis
@@ -50,7 +50,7 @@ Notas: el analizador (E02xx) se ejecuta antes que el intérprete, tanto en la CL
 
 | Código | Título | Pista | Ejemplo mínimo |
 |---|---|---|---|
-| E0300 | Error de ejecución | El programa falló mientras se ejecutaba. Lee el mensaje: dice qué operación no pudo hacerse. | Código genérico, para errores que todavía no tienen uno propio (por ejemplo, funciones de los módulos `matematicas` y `red`). |
+| E0300 | Error de ejecución | El programa falló mientras se ejecutaba. Lee el mensaje: dice qué operación no pudo hacerse. | Código genérico, para errores que todavía no tienen uno propio. |
 | E0301 | Variable no definida | Usaste un nombre que no existe en este punto del programa. Revisa la ortografía y que lo hayas creado antes. | <pre>imprimir(y)</pre> |
 | E0302 | División por cero | No se puede dividir (ni sacar el resto) entre cero. Comprueba con un `si` que el divisor no sea 0. | <pre>imprimir(1 / 0)</pre> |
 | E0303 | Número fuera de rango | El resultado no cabe en un entero de Alma (hasta 9223372036854775807). Trabaja con números más pequeños o con decimales. | <pre>imprimir(9223372036854775807 + 1)</pre> |
@@ -70,6 +70,7 @@ Notas: el analizador (E02xx) se ejecuta antes que el intérprete, tanto en la CL
 | E0317 | Error de base de datos | La base de datos rechazó la operación. Revisa la ruta, la conexión (que no esté cerrada) y que el SQL esté bien escrito. | <pre>importar bd<br>bd.cerrar(5)</pre> |
 | E0318 | No se pudo escribir la salida | El programa no logró mostrar el resultado en pantalla. Suele ser un problema del entorno, no de tu código. | Solo ocurre si el destino de la salida falla (por ejemplo, una terminal cerrada). |
 | E0319 | Valor fuera de rango permitido | El valor está fuera de lo que acepta la función. Por ejemplo, `sistema.salir` solo admite códigos de 0 a 255. | <pre>importar sistema<br>sistema.salir(300)</pre> |
+| E0320 | Error de red | La petición no se completó: no hay conexión, el servidor no respondió a tiempo (30 s) o la respuesta era demasiado grande. Revisa la dirección y tu conexión. | `red.obtener("http://servidor-que-no-existe.invalid")`. |
 
 ## E04xx — Límites
 

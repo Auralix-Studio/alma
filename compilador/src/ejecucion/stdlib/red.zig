@@ -25,9 +25,9 @@ pub fn redPeticion(interp: *Interprete, url: []const u8, metodo: std.http.Method
 
     const respuesta = peticionConPlazo(&client, gpa, url, metodo, payload, extra, interp.limite_red, limites.red_timeout_ms) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.Timeout => return interp.fallar("la petición de red superó el tiempo límite de {d} s", .{limites.red_timeout_ms / 1000}),
-        error.StreamTooLong => return interp.fallar("la respuesta de '{s}' supera el límite de {d} bytes", .{ url, interp.limite_red }),
-        else => return interp.fallar("error de red al pedir '{s}': {s}", .{ url, @errorName(err) }),
+        error.Timeout => return interp.fallarCon(.E0320, "la petición de red superó el tiempo límite de {d} s", .{limites.red_timeout_ms / 1000}),
+        error.StreamTooLong => return interp.fallarCon(.E0320, "la respuesta de '{s}' supera el límite de {d} bytes", .{ url, interp.limite_red }),
+        else => return interp.fallarCon(.E0320, "error de red al pedir '{s}': {s}", .{ url, @errorName(err) }),
     };
     defer gpa.free(respuesta.cuerpo);
 
@@ -156,23 +156,23 @@ pub fn peticionAcotada(
 pub fn cabecerasDe(interp: *Interprete, v: Valor) ErrorEjec![]const std.http.Header {
     const d = switch (v) {
         .diccionario => |dd| dd,
-        else => return interp.fallar("las cabeceras deben ser un diccionario", .{}),
+        else => return interp.fallarCon(.E0309, "las cabeceras deben ser un diccionario", .{}),
     };
     const hs = try interp.allocator.alloc(std.http.Header, d.count());
     errdefer interp.allocator.free(hs);
     for (d.keys(), 0..) |k, i| {
         const valor = try interp.comoTexto(d.get(k).?, "valor de cabecera");
         if (k.len == 0 or std.mem.indexOfAny(u8, k, ":\r\n") != null)
-            return interp.fallar("nombre de cabecera inválido: '{s}'", .{k});
+            return interp.fallarCon(.E0309, "nombre de cabecera inválido: '{s}'", .{k});
         if (std.mem.indexOfAny(u8, valor, "\r\n") != null)
-            return interp.fallar("el valor de la cabecera '{s}' contiene un salto de línea", .{k});
+            return interp.fallarCon(.E0309, "el valor de la cabecera '{s}' contiene un salto de línea", .{k});
         hs[i] = .{ .name = k, .value = valor };
     }
     return hs;
 }
 
 pub fn redObtener(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len < 1 or args.len > 2) return interp.fallar("obtener espera (url) o (url, cabeceras)", .{});
+    if (args.len < 1 or args.len > 2) return interp.fallarCon(.E0308, "obtener espera (url) o (url, cabeceras)", .{});
     const url = try interp.comoTexto(args[0], "url");
     const extra: []const std.http.Header = if (args.len == 2) try cabecerasDe(interp, args[1]) else &.{};
     defer if (args.len == 2) interp.allocator.free(extra);
@@ -180,7 +180,7 @@ pub fn redObtener(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
 }
 
 pub fn redPublicar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len < 2 or args.len > 3) return interp.fallar("publicar espera (url, cuerpo) o (url, cuerpo, cabeceras)", .{});
+    if (args.len < 2 or args.len > 3) return interp.fallarCon(.E0308, "publicar espera (url, cuerpo) o (url, cuerpo, cabeceras)", .{});
     const url = try interp.comoTexto(args[0], "url");
     const cuerpo = try interp.comoTexto(args[1], "cuerpo");
     if (args.len == 3) {
@@ -193,7 +193,7 @@ pub fn redPublicar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
 }
 
 pub fn redCodificarUrl(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len != 1) return interp.fallar("codificar_url espera (texto)", .{});
+    if (args.len != 1) return interp.fallarCon(.E0308, "codificar_url espera (texto)", .{});
     const txt = try interp.comoTexto(args[0], "texto");
     var out: Buffer = .empty;
     defer out.deinit(interp.allocator);
