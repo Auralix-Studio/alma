@@ -103,6 +103,12 @@ pub const Interprete = struct {
     /// Valor de error en vuelo (fijado por `lanzar`; lo consume `capturar`).
     error_valor: ?Valor = null,
     profundidad_llamadas: usize = 0,
+    /// Presupuesto de pasos (puntos seguros: sentencias y vueltas de bucle) y de
+    /// memoria del heap de Alma. null = sin tope (CLI por defecto); el motor
+    /// embebible siempre los fija para cortar bucles infinitos del alumno.
+    limite_pasos: ?u64 = null,
+    pasos: u64 = 0,
+    limite_memoria: ?usize = null,
     /// E/S para el módulo `sistema` (archivos). La fija el CLI; null = sin E/S.
     io: ?std.Io = null,
     /// Generador pseudoaleatorio (para `matematicas.aleatorio`), sembrado perezosamente.
@@ -188,8 +194,19 @@ pub const Interprete = struct {
     /// Único lugar donde se recolecta: inicio de sentencia y cabeza de bucle. Ahí
     /// todo valor vivo en el stack de Zig está en `raices_temporales` o en un entorno.
     pub fn puntoSeguro(self: *Interprete) ErrorEjec!void {
+        if (self.limite_pasos) |tope| {
+            self.pasos += 1;
+            if (self.pasos > tope) return self.fallarLimite("se superó el límite de {d} pasos; ¿hay un bucle infinito?", .{tope});
+        }
         self.bytes_reservados = self.memoria_gc.bytes;
         if (self.gc_pendiente or self.bytes_reservados -| self.gc_base >= self.limiteGc()) try self.recolectar();
+        if (self.limite_memoria) |tope| {
+            if (self.memoria_gc.bytes > tope) {
+                // Only live data counts: collect before blaming the program.
+                try self.recolectar();
+                if (self.memoria_gc.bytes > tope) return self.fallarLimite("se superó el límite de memoria de {d} KB", .{tope / 1024});
+            }
+        }
     }
 
     pub fn recolectar(self: *Interprete) ErrorEjec!void {
@@ -338,6 +355,12 @@ pub const Interprete = struct {
         const e = try self.nuevoEntorno(padre);
         e.self_inst = inst;
         return e;
+    }
+
+    /// Like `fallar`, but `intentar` cannot catch it.
+    pub fn fallarLimite(self: *Interprete, comptime fmt: []const u8, args: anytype) ErrorEjec {
+        self.fallar(fmt, args) catch {};
+        return error.LimiteExcedido;
     }
 
     pub fn fallar(self: *Interprete, comptime fmt: []const u8, args: anytype) ErrorEjec {
@@ -628,7 +651,7 @@ pub const Interprete = struct {
         if (self.ejecBloque(t.cuerpo, env)) |flujo| {
             return flujo; // sin error: fluye normal (incluye retornar/romper/continuar)
         } else |err| {
-            if (err == error.OutOfMemory) return err;
+            if (err == error.OutOfMemory or err == error.LimiteExcedido) return err;
             // error de ejecución: se atrapa y se liga a la variable de `capturar`.
             const val = try self.tomarErrorComoValor();
             self.error_valor = null;

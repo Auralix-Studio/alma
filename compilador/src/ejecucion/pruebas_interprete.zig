@@ -937,3 +937,34 @@ test "bd: nulo, texto vacio, decimales y una sola sentencia en consultar" {
         \\
     );
 }
+
+/// Runs `fuente` with the given budget and expects it to stop with LimiteExcedido.
+fn esperarLimite(fuente: []const u8, pasos: ?u64, memoria: ?usize, mensaje: []const u8) !void {
+    const toks = try lexer.tokenizar(std.testing.allocator, fuente);
+    defer std.testing.allocator.free(toks);
+    var p = parser.Parser.init(std.testing.allocator, toks);
+    defer p.deinit();
+    const programa = try p.parsePrograma();
+    var interp = try Interprete.init(std.testing.allocator);
+    defer interp.deinit();
+    interp.limite_pasos = pasos;
+    interp.limite_memoria = memoria;
+    try std.testing.expectError(error.LimiteExcedido, interp.ejecutar(programa));
+    try std.testing.expect(std.mem.indexOf(u8, interp.diag.?, mensaje) != null);
+}
+
+test "limite de pasos corta un bucle infinito" {
+    try esperarLimite("mientras verdadero" ++ "\n    x = 1" ++ "\nfin", 10_000, null, "límite de 10000 pasos");
+}
+
+test "limite de pasos: intentar no lo atrapa" {
+    try esperarLimite("mientras verdadero" ++ "\n    intentar" ++ "\n        x = 1" ++ "\n    capturar(e)" ++ "\n        imprimir(e)" ++ "\n    fin" ++ "\nfin", 10_000, null, "pasos");
+}
+
+test "limite de memoria corta el crecimiento sin fin" {
+    try esperarLimite("l = []" ++ "\nmientras verdadero" ++ "\n    agregar(l, " ++ "\"" ++ "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" ++ "\"" ++ ")" ++ "\nfin", null, 1024 * 1024, "límite de memoria");
+}
+
+test "sin limites un programa termina igual" {
+    try esperarSalida("s = 0" ++ "\npara i en rango(1000)" ++ "\n    s = s + i" ++ "\nfin" ++ "\nimprimir(s)", "499500" ++ "\n");
+}

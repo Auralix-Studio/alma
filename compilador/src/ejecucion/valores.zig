@@ -7,7 +7,9 @@ const Interprete = @import("interprete.zig").Interprete;
 
 const Stmt = ast.Stmt;
 
-pub const ErrorEjec = error{ ErrorEjecucion, OutOfMemory };
+/// `LimiteExcedido` (step or memory budget) cannot be caught by `intentar`:
+/// otherwise a learner's `mientras verdadero` wrapped in `intentar` never ends.
+pub const ErrorEjec = error{ ErrorEjecucion, LimiteExcedido, OutOfMemory };
 
 pub const NativaFn = fn (interp: *Interprete, args: []const Valor) ErrorEjec!Valor;
 
