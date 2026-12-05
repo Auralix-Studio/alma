@@ -27,7 +27,7 @@ funcion principal()
     a = Vector3D(1.0, 2.0, 3.0)
     b = a            // 'estructura' se COPIA (valor)
     b.x = 99.0
-    imprimir(a.x)    // 1  — 'a' no cambió
+    imprimir(a.x)    // 1.0  — 'a' no cambió
 
     c = Contador(0)
     c.incrementar()
@@ -125,6 +125,7 @@ paralelismo real y la ampliación del backend propio son parte del roadmap.
 ```
 alma nuevo    <nombre>         Crea un proyecto nuevo (con alma.paquete).
 alma ejecutar <archivo.alma>   Compila al vuelo y ejecuta el programa.
+                               Opciones: --limite-pasos=N, --limite-memoria=BYTES (sin tope por defecto).
 alma compilar <archivo.alma>   Genera un binario nativo (subconjunto; requiere zig cc).
 alma analizar <archivo.alma>   Revisa el código en busca de errores (linter).
 alma paquete  <validar|info>   Valida el manifiesto alma.paquete del proyecto.
@@ -167,7 +168,7 @@ alma/
 │   │   └── ejecucion/          Intérprete tree-walking + GC
 │   └── pruebas/
 │       ├── diferenciales/      Intérprete vs C vs propio (`zig build diferencial`)
-│       └── *.ps1               Suites CLI, límites, módulos, compilación, propio
+│       └── cli/cli.zig         Suites CLI, límites, módulos, compilación, propio (`zig build pruebas-cli`)
 ├── docs/                       Ver docs/README.md
 │   ├── especificacion/         Léxico, gramática, semántica, módulos, stdlib, backends
 │   ├── guias/                  Tutorial

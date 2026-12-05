@@ -141,6 +141,19 @@ Mejoras de tipos (listas tipadas, enum, coincidir) y backends D2a→D2g: despué
 5. **App:** nombre «Aprende Alma»; identificador `pro.aurx.aprendealma` (`pro.aurx.alma` ya lo usa
    la app privada). Prefijo `pro.aurx.` porque no se dispone del dominio auralix.com.
 
+## Avance (2026-12-05)
+
+| Tarea | Estado |
+|---|---|
+| Fase 0 completa (motor, ejemplos en CI, web en `Auralix-Studio/alma-web`, higiene) | Hecho, en `main` (PR #5) |
+| F1.1 intérprete partido: `valores.zig`, `stdlib/*`, `pruebas_interprete.zig` | Hecho en `beta` (143 funciones idénticas, sin cambio de comportamiento) |
+| F1.4 presupuesto de pasos y memoria (`LimiteExcedido`, no atrapable) | Hecho en `beta` |
+| F1.3 decisiones I11, I14, N7 + `importar` inexistente + formato `.0` | Hecho en `beta` (cambio incompatible: publicar como v0.2.0) |
+| F1.2 diagnósticos: fragmento con `^` y «¿quisiste decir…?» | Hecho en `beta`; faltan códigos de error (`E0001…`) y posiciones por expresión en el analizador |
+| Pruebas `.ps1` portadas a `zig build pruebas-cli` (228 comprobaciones; ahora también en Linux) | Hecho en `beta` |
+| F1.5 `zig build motor` en CI | Hecho |
+| F1.6 fuzzing, timeout de red, semilla de `aleatorio` | Pendiente |
+
 ## Resultado del spike del motor (2026-12-04)
 
 Hecho en `compilador/src/motor.zig` (ABI C: `alma_reservar`, `alma_ejecutar` → JSON, `alma_liberar`).

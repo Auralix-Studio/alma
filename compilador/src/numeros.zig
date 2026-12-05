@@ -11,7 +11,9 @@ pub const max_decimal = 32;
 
 /// Formato canónico de un binary64: dígitos shortest round-trip (Ryu), notación fija
 /// si el exponente decimal normalizado está en [-6, 20] y científica fuera de ese
-/// intervalo (`1e21`, `1.5e-7`). Sin `+`, sin ceros finales, sin `.0` en integrales.
+/// intervalo (`1e21`, `1.5e-7`). Sin `+` ni ceros finales; los integrales en notación
+/// fija llevan `.0` (`1.0`, `-0.0`), como en Python, Java o Kotlin, para que un
+/// `decimal` no se confunda con un `entero` al imprimirlo.
 pub fn formatearDecimal(buf: *[max_decimal]u8, d: f64) []const u8 {
     if (std.math.isNan(d)) return copiar(buf, "nan");
     if (std.math.isInf(d)) return copiar(buf, if (d < 0) "-inf" else "inf");
@@ -23,8 +25,8 @@ pub fn formatearDecimal(buf: *[max_decimal]u8, d: f64) []const u8 {
         n = 1;
     }
     if (fd.mantissa == 0) {
-        buf[n] = '0';
-        return buf[0 .. n + 1];
+        @memcpy(buf[n..][0..3], "0.0");
+        return buf[0 .. n + 3];
     }
     var m = fd.mantissa;
     var e = fd.exponent;
@@ -55,7 +57,9 @@ pub fn formatearDecimal(buf: *[max_decimal]u8, d: f64) []const u8 {
         n += digitos.len;
         const ceros: usize = @intCast(e);
         @memset(buf[n..][0..ceros], '0');
-        return buf[0 .. n + ceros];
+        n += ceros;
+        @memcpy(buf[n..][0..2], ".0");
+        return buf[0 .. n + 2];
     }
     if (exp10 >= 0) {
         const enteros: usize = @intCast(exp10 + 1);
@@ -101,6 +105,27 @@ pub fn compararEnteroDecimal(i: i64, d: f64) ?std.math.Order {
 /// `\n \t \r \0 \\ \"`; un escape desconocido conserva el carácter (sin la barra),
 /// comportamiento previo compartido por todos los motores hasta que se apruebe
 /// su rechazo léxico (especificación 01, §8.3).
+/// Escapes the language accepts (spec 01 §8.3). Anything else is a lexical error,
+/// as in Java, C#, Rust or Swift, instead of silently dropping the backslash.
+pub fn esEscapeValido(c: u8) bool {
+    return switch (c) {
+        'n', 't', 'r', '0', '\\', '"' => true,
+        else => false,
+    };
+}
+
+/// First invalid escape in a string literal's lexeme, for diagnostics.
+pub fn escapeInvalido(lexema: []const u8) ?u8 {
+    var i: usize = 0;
+    while (i + 1 < lexema.len) : (i += 1) {
+        if (lexema[i] == '\\') {
+            if (!esEscapeValido(lexema[i + 1])) return lexema[i + 1];
+            i += 1;
+        }
+    }
+    return null;
+}
+
 pub fn byteDeEscape(c: u8) u8 {
     return switch (c) {
         'n' => '\n',
@@ -156,16 +181,16 @@ test "formato decimal canonico de la propuesta numerica" {
     var un_decimo: f64 = 0.1;
     _ = .{ &tres, &un_decimo };
     try esperarFormato(un_decimo + 0.2, "0.30000000000000004");
-    try esperarFormato(10000000.0, "10000000");
+    try esperarFormato(10000000.0, "10000000.0");
     try esperarFormato(1.0 / tres, "0.3333333333333333");
-    try esperarFormato(-0.0, "-0");
-    try esperarFormato(0.0, "0");
-    try esperarFormato(4.0, "4");
+    try esperarFormato(-0.0, "-0.0");
+    try esperarFormato(0.0, "0.0");
+    try esperarFormato(4.0, "4.0");
     try esperarFormato(1.5, "1.5");
     try esperarFormato(-2.25, "-2.25");
-    try esperarFormato(1e20, "100000000000000000000");
+    try esperarFormato(1e20, "100000000000000000000.0");
     try esperarFormato(1e21, "1e21");
-    try esperarFormato(123456789012345680000.0, "123456789012345680000");
+    try esperarFormato(123456789012345680000.0, "123456789012345680000.0");
     try esperarFormato(0.000001, "0.000001");
     try esperarFormato(0.0000001, "1e-7");
     try esperarFormato(1.5e-7, "1.5e-7");
@@ -175,7 +200,7 @@ test "formato decimal canonico de la propuesta numerica" {
     try esperarFormato(std.math.nan(f64), "nan");
     try esperarFormato(std.math.inf(f64), "inf");
     try esperarFormato(-std.math.inf(f64), "-inf");
-    try esperarFormato(9007199254740993.0, "9007199254740992");
+    try esperarFormato(9007199254740993.0, "9007199254740992.0");
 }
 
 test "formato decimal: ida y vuelta con muestreo determinista de bits" {

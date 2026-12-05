@@ -64,7 +64,7 @@ fn ejecutarCli(init: process.Init.Minimal) !void {
     if (esIgual(comando, "ejecutar")) {
         const ruta = try requiereRuta(args, "ejecutar");
         const topes = Topes.parse(args[3..]) catch {
-            std.debug.print("Uso: alma ejecutar <archivo.alma> [--limite-lectura=BYTES] [--limite-red=BYTES]\n", .{});
+            std.debug.print("Uso: alma ejecutar <archivo.alma> [--limite-lectura=BYTES] [--limite-red=BYTES] [--limite-pasos=N] [--limite-memoria=BYTES]\n", .{});
             return error.OpcionesInvalidas;
         };
         try cmdEjecutar(io, gpa, ruta, topes);
@@ -137,6 +137,8 @@ fn requiereRuta(args: []const [:0]const u8, comando: []const u8) ![]const u8 {
 const Topes = struct {
     lectura: usize = limites.archivo_datos,
     red: usize = limites.red_respuesta,
+    pasos: ?u64 = null,
+    memoria: ?usize = null,
 
     fn parse(args: []const [:0]const u8) !Topes {
         var t = Topes{};
@@ -145,6 +147,10 @@ const Topes = struct {
                 t.lectura = try std.fmt.parseInt(usize, arg["--limite-lectura=".len..], 10);
             } else if (std.mem.startsWith(u8, arg, "--limite-red=")) {
                 t.red = try std.fmt.parseInt(usize, arg["--limite-red=".len..], 10);
+            } else if (std.mem.startsWith(u8, arg, "--limite-pasos=")) {
+                t.pasos = try std.fmt.parseInt(u64, arg["--limite-pasos=".len..], 10);
+            } else if (std.mem.startsWith(u8, arg, "--limite-memoria=")) {
+                t.memoria = try std.fmt.parseInt(usize, arg["--limite-memoria=".len..], 10);
             } else return error.OpcionesInvalidas;
         }
         return t;
@@ -161,10 +167,16 @@ fn cmdEjecutar(io: std.Io, gpa: std.mem.Allocator, ruta: []const u8, topes: Tope
     interp.io = io; // habilita el módulo `sistema` (archivos)
     interp.limite_archivo = topes.lectura;
     interp.limite_red = topes.red;
+    interp.limite_pasos = topes.pasos;
+    interp.limite_memoria = topes.memoria;
     var salida_io = io;
     interp.destino_salida = .{ .contexto = &salida_io, .escribir = enviarSalida };
     interp.ejecutarModulos(&prog) catch |err| {
-        if (interp.diag) |d| std.debug.print("{s}:{d}:{d}: error de ejecución: {s}\n", .{ interp.diag_pos.archivo orelse ruta, interp.diag_pos.linea, interp.diag_pos.columna, d });
+        if (interp.diag) |d| {
+            const archivo = interp.diag_pos.archivo orelse ruta;
+            std.debug.print("{s}:{d}:{d}: error de ejecución: {s}\n", .{ archivo, interp.diag_pos.linea, interp.diag_pos.columna, d });
+            if (prog.fuenteDe(archivo)) |f| modulos.imprimirFragmento(f, interp.diag_pos.linea, interp.diag_pos.columna);
+        }
         return err;
     };
 }
@@ -397,7 +409,9 @@ fn validarPrograma(gpa: std.mem.Allocator, ruta: []const u8, prog: *const modulo
         return;
     }
     for (diags) |d| {
-        std.debug.print("{s}:{d}:{d}: {s}\n", .{ d.pos.archivo orelse ruta, d.pos.linea, d.pos.columna, d.mensaje });
+        const archivo = d.pos.archivo orelse ruta;
+        std.debug.print("{s}:{d}:{d}: {s}\n", .{ archivo, d.pos.linea, d.pos.columna, d.mensaje });
+        if (prog.fuenteDe(archivo)) |f| modulos.imprimirFragmento(f, d.pos.linea, d.pos.columna);
     }
     std.debug.print("{d} problema(s) encontrado(s) en {s}.\n", .{ diags.len, ruta });
     return error.AnalisisFallido;
@@ -612,6 +626,8 @@ fn imprimirAyuda(io: std.Io) !void {
         \\  ejecutar <archivo.alma>   Compila al vuelo y ejecuta el programa.
         \\    --limite-lectura=BYTES  Tope de sistema.leer_archivo (100 MB por defecto).
         \\    --limite-red=BYTES      Tope del cuerpo de una respuesta de red (50 MB).
+        \\    --limite-pasos=N        Corta el programa tras N pasos (sin tope por defecto).
+        \\    --limite-memoria=BYTES  Tope del heap de Alma (sin tope por defecto).
         \\  compilar <archivo.alma>   Compila a un binario nativo (subconjunto; requiere zig cc).
         \\    --backend=propio      Backend experimental Windows x64, sin compilador externo.
         \\  analizar <archivo.alma>   Revisa el código en busca de errores (linter).

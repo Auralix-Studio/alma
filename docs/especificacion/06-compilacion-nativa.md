@@ -67,6 +67,8 @@ cuando las variables no tienen anotación. `+` concatena solo dos textos; para m
 texto con números se requiere `texto(numero)`. `%` requiere dos enteros. Dividir por
 cero, entero o decimal, termina con error y código 1.
 
+Los decimales integrales en notación fija llevan `.0` al imprimirse, convertirse con `texto()`, concatenarse o serializarse en JSON (`1.0`, `0.0`, `-0.0`, `100.0`); la notación científica no cambia (`1e21`, `1e-7`).
+
 Los operadores enteros `+`, `-`, `*`, `/` y negación comprueban el rango de `i64`.
 El desbordamiento termina con el diagnóstico `desbordamiento de entero`, incluido
 el caso mínimo de `i64` dividido por `-1`. El resto de esa misma pareja es cero.
@@ -78,7 +80,7 @@ Los textos dejan de ocupar memoria cuando se libera su última referencia.
 
 ### Orden de evaluación
 
-Operandos y argumentos se evalúan de izquierda a derecha. El backend genera
+Operandos y argumentos se evalúan de izquierda a derecha. En la asignación `x[i] = v` se evalúan `x`, luego `i` y luego `v`; en `obj.campo = v`, `obj` y luego `v`. El backend genera
 registros de la IR y secuencias explícitas para preservar los efectos de llamadas
 anidadas. Los operadores `&&` y `||` solo evalúan el lado derecho cuando corresponde.
 Los temporales pertenecen a cada invocación de función, incluida la recursión.

@@ -41,10 +41,10 @@ motores), **M** medio (malas prácticas, rendimiento, mantenibilidad), **B** baj
 | I8 | C | Desbordamiento de stack al mostrar/serializar estructuras cíclicas | `interprete.zig:1094,1603` | Recursión sin límite (`agregar(l, l); imprimir(l)`) | Límite `limites.anidamiento` (64) | `0189b50` |
 | I9 | M | Mensaje de depuración en producción | `interprete.zig:525` | `std.debug.print("ERROR: ...")` | `fallar(...)` | `21a5d95` |
 | I10 | B | `catch unreachable` evitable | `interprete.zig:1716` | `bufPrint` de 3 bytes | Tabla hexadecimal | `0189b50` |
-| I11 | M | Igualdad de referencias siempre falsa | `interprete.zig:103-115` | `sonIguales` devuelve `falso` para listas, diccionarios e instancias, incluso `a == a` | Definir identidad vs igualdad estructural | **Decisión pendiente** |
+| I11 | M | Igualdad de referencias siempre falsa | `interprete.zig:103-115` | `sonIguales` devuelve `falso` para listas, diccionarios e instancias, incluso `a == a` | Definir identidad vs igualdad estructural | **Resuelto (2026-12-05)**: `==` compara por valor los datos y por identidad los `modelo`, funciones, tipos, módulos y errores. |
 | I12 | B | `TipoDef` se reserva en la arena en cada declaración | `registrarTipo` | Un `modelo` declarado dentro de un bucle retiene memoria | Mover a tabla por declaración | Pendiente |
 | I13 | B | Semilla de `aleatorio` débil | `matAleatorio` | Dirección de stack | Usar `io.random` cuando hay E/S | Pendiente |
-| I14 | M | Orden de evaluación en `x[i] = v` | `ejecStmt .asignacion` | Se evalúa `v` antes que `x` e `i` | Especificar el orden | **Decisión pendiente** |
+| I14 | M | Orden de evaluación en `x[i] = v` | `ejecStmt .asignacion` | Se evalúa `v` antes que `x` e `i` | Especificar el orden | **Resuelto (2026-12-05)**: se evalúa `x`, luego `i`, luego `v`; en `obj.campo = v`, `obj` y luego `v`. |
 
 ### 2.2 Semántica numérica y divergencias entre motores
 
@@ -56,7 +56,7 @@ motores), **M** medio (malas prácticas, rendimiento, mantenibilidad), **B** baj
 | N4 | A | `"\0"` divergía | `ir.zig:93-111` | La IR no reconocía `\0` | Decodificador único | `5b0a5a5` |
 | N5 | A | Runtime C convertía `\n` en `\r\n` en Windows | `escalar.h` (stdout en modo texto) | CRT de Windows | `_setmode(_O_BINARY)` | `5b0a5a5` |
 | N6 | A | JSON inválido con caracteres de control; `\u` no soportado; NaN/inf serializables; `-0` perdía el signo | `interprete.zig:1497,1603` | Escapes incompletos | Escapes `\uXXXX` con sustitutos, `\u00XX` al serializar, error para no finitos | `693c173` |
-| N7 | M | Escapes desconocidos eliminan la barra en silencio | `numeros.byteDeEscape` | Comportamiento heredado | Rechazo léxico propuesto en espec. 01 §8.3 | **Decisión pendiente** |
+| N7 | M | Escapes desconocidos eliminan la barra en silencio | `numeros.byteDeEscape` | Comportamiento heredado | Rechazo léxico propuesto en espec. 01 §8.3 | **Resuelto (2026-12-05)**: error léxico con archivo:línea:columna. |
 
 ### 2.3 Red, sistema y CLI
 

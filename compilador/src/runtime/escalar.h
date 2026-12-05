@@ -120,7 +120,7 @@ static size_t alma_formatear_decimal(char* out,double d){ /* out: 32 bytes */
     if(d!=d){ memcpy(out,"nan",3); return 3; }
     if(bits>>63){ out[n++]='-'; d=-d; }
     if(d-d!=0){ memcpy(out+n,"inf",3); return n+3; }
-    if(d==0){ out[n++]='0'; return n; }
+    if(d==0){ memcpy(out+n,"0.0",3); return n+3; }
     unsigned long long m=0; int k=0,e=0;
     for(int p=1;p<=17;p++){
         char t[40]; const char* s=t;
@@ -146,6 +146,7 @@ static size_t alma_formatear_decimal(char* out,double d){ /* out: 32 bytes */
     } else if(e>=k-1){
         memcpy(out+n,dig,(size_t)k); n+=(size_t)k;
         for(int i=0;i<e-(k-1);i++) out[n++]='0';
+        out[n++]='.'; out[n++]='0'; /* integral decimals keep ".0", like numeros.zig */
     } else if(e>=0){
         memcpy(out+n,dig,(size_t)e+1); n+=(size_t)e+1;
         out[n++]='.';

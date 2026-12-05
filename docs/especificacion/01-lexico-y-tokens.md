@@ -227,9 +227,9 @@ reservados. Esto mantiene el conjunto de keywords pequeño y evita rigidez.
 **Implementado** (commit `5b0a5a5`): intérprete, IR (backends C y propio) y
 pruebas comparten un único decodificador (`compilador/src/numeros.zig`) con
 esta lista; `\0` produce un byte NUL que se conserva al imprimir, medir y
-concatenar, y JSON lo serializa como `\u0000`. **Pendiente de confirmación:**
-rechazar los escapes desconocidos; hoy todos los motores conservan el carácter y
-descartan la barra (`"\q"` → `q`). `\u{...}` sigue diferido.
+concatenar, y JSON lo serializa como `\u0000`. **Vigente desde el 2026-12-05:** un escape
+desconocido es error léxico; antes todos los motores conservaban el carácter y
+descartaban la barra (`"\q"` → `q`). `\u{...}` sigue diferido.
 
 Lista cerrada:
 
@@ -242,12 +242,14 @@ Lista cerrada:
 | `\"` | comilla doble, `22` |
 | `\0` | NUL, `00` |
 
-Rechazar un escape desconocido en el análisis léxico con archivo:línea:columna,
-en vez de eliminar silenciosamente la barra. `\u{...}` continúa diferido y se
+Un escape desconocido se rechaza en el análisis léxico con archivo:línea:columna y el
+mensaje `secuencia de escape desconocida '\q' en el texto (válidas: \n \t \r \0 \\ \")`.
+Un texto sin cerrar produce `texto sin cerrar: falta la comilla final`.
+`\u{...}` continúa diferido y se
 diagnostica como no soportado. Un NUL dentro de un texto cuenta como un byte;
 impresión, longitud y concatenación deben conservarlo sin truncar el texto.
 JSON usa su propia gramática de escapes: serializar NUL como `\u0000`, nunca
-como `\0`. Aprobar esta propuesta antes de cambiar el comportamiento existente.
+como `\0`. Aprobada el 2026-12-05; el comportamiento descrito arriba es el vigente.
 Véase también [la propuesta numérica](../propuestas/PROPUESTA-NUMEROS.md).
 
 ### 8.4 Lógicos y nulo
@@ -265,8 +267,8 @@ Véase también [la propuesta numérica](../propuestas/PROPUESTA-NUMEROS.md).
 | `/` | `entre` | 🟢`[SPEC]` | División. |
 | `%` | `modulo` | 🟡`[PROP]` | Módulo. |
 | `=` | `asignar` | 🟢`[SPEC]` | Asignación. |
-| `==` | `igual` | 🟡`[PROP]` | Igualdad. |
-| `!=` | `distinto` | 🟡`[PROP]` | Desigualdad. |
+| `==` | `igual` | 🟢`[SPEC]` | Igualdad por valor en números, textos, lógicos, nulo, listas, diccionarios (sin orden de claves) e instancias de `estructura` del mismo tipo; por identidad en `modelo`, funciones, tipos, módulos y errores. Una lista que se contiene a sí misma: más allá de 64 niveles solo cuenta la identidad. |
+| `!=` | `distinto` | 🟢`[SPEC]` | Negación de `==`. |
 | `<` | `menor` | 🟡`[PROP]` | Menor que. |
 | `>` | `mayor` | 🟢`[SPEC]` | Mayor que (`>=` en ejemplos). |
 | `<=` | `menor_igual` | 🟡`[PROP]` | Menor o igual. |

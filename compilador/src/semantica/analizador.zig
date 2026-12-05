@@ -18,6 +18,7 @@ const parser = @import("../sintaxis/parser.zig");
 const ast = @import("../sintaxis/ast.zig");
 const modulos = @import("../modulos.zig");
 const numeros = @import("../numeros.zig");
+const diagnostico = @import("../diagnostico.zig");
 
 const Stmt = ast.Stmt;
 const Expr = ast.Expr;
@@ -390,7 +391,17 @@ pub const Analizador = struct {
             },
             .literal_decimal, .literal_texto, .literal_bool, .literal_nulo => {},
             .identificador => |nombre| {
-                if (self.resolver(nombre) == null) try self.err("nombre no definido: '{s}'", .{nombre});
+                if (self.resolver(nombre) == null) {
+                    var s = diagnostico.Sugeridor{ .objetivo = nombre };
+                    for (self.ambitos.items) |ambito| {
+                        var it = ambito.keyIterator();
+                        while (it.next()) |k| s.considerar(k.*);
+                    }
+                    if (s.mejor) |m|
+                        try self.err("nombre no definido: '{s}'; ¿quisiste decir '{s}'?", .{ nombre, m })
+                    else
+                        try self.err("nombre no definido: '{s}'", .{nombre});
+                }
             },
             .unaria => |u| {
                 try self.analizarExpr(u.operando);

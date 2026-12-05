@@ -10,6 +10,7 @@
 
 const std = @import("std");
 const tk = @import("token.zig");
+const numeros = @import("../numeros.zig");
 const Token = tk.Token;
 const TipoToken = tk.TipoToken;
 
@@ -222,11 +223,17 @@ pub const Lexer = struct {
     fn escanearTexto(self: *Lexer, inicio: usize, col: usize) Token {
         self.pos += 1; // comilla de apertura
         var cerrado = false;
+        var escape_valido = true;
         while (!self.finDeFuente()) {
             const c = self.fuente[self.pos];
             if (c == '\\') {
                 self.pos += 1;
-                if (!self.finDeFuente()) self.pos += 1; // consume el carácter escapado
+                if (!self.finDeFuente()) {
+                    // Keep scanning to the closing quote so the error points at this
+                    // literal instead of desynchronizing the rest of the line.
+                    if (!numeros.esEscapeValido(self.fuente[self.pos])) escape_valido = false;
+                    self.pos += 1; // consume el carácter escapado
+                }
                 continue;
             }
             if (c == '"') {
@@ -239,7 +246,7 @@ pub const Lexer = struct {
         }
         const lex = self.fuente[inicio..self.pos];
         return .{
-            .tipo = if (cerrado) TipoToken.lit_texto else TipoToken.invalido,
+            .tipo = if (cerrado and escape_valido) TipoToken.lit_texto else TipoToken.invalido,
             .lexema = lex,
             .linea = self.linea,
             .columna = col,

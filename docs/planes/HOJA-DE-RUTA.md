@@ -20,7 +20,7 @@ Ninguna etapa añade dependencias externas.
 |---|---|---|---|
 | B1. Formato decimal, comparación mixta, mínimo i64, `\0` (N1–N5) | — | Vectores de `numeros.zig`; muestreo de 20.000 patrones de bits con ida y vuelta exacta; casos diferenciales `decimales-formato`, `comparaciones-mixtas`, `escapes`, `enteros-extremos` | `strtod`/`printf` del CRT deben redondear correctamente (las diferenciales lo detectan) |
 | B2. JSON correcto (N6) | B1 | Escapes `\u` con sustitutos, control como `\u00XX`, `-0`, no finitos rechazados | — |
-| B3. Decisiones abiertas: identidad de referencias (I11), orden en `x[i] = v` (I14), rechazo léxico de escapes desconocidos (N7) | B1 | Aprobación del responsable y casos diferenciales nuevos | Cambia programas existentes |
+| ~~B3. Decisiones abiertas~~ **Resuelto (2026-12-05)**: identidad de referencias (I11), orden en `x[i] = v` (I14), rechazo léxico de escapes desconocidos (N7) | B1 | Aprobación del responsable y casos diferenciales nuevos | Cambia programas existentes |
 
 ## Fase C — Pruebas diferenciales como contrato (hecho)
 
