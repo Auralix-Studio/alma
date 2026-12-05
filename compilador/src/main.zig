@@ -28,7 +28,7 @@ const limites = @import("limites.zig");
 const errores = @import("errores.zig");
 const builtin = @import("builtin");
 
-const VERSION = "0.1.1";
+const VERSION = "0.2.0";
 
 pub fn main(init: process.Init.Minimal) void {
     ejecutarCli(init) catch |err| {
