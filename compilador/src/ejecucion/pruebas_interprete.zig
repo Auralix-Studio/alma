@@ -180,7 +180,7 @@ test "formato decimal canonico en imprimir y texto" {
         \\imprimir(0.1 + 0.2, 10000000.0, 1.0 / 3.0, -0.0, 1e21, 1e-7, 2.5)
         \\imprimir(texto(0.000001) + "|" + texto(100000000000000000000.0))
     ;
-    try esperarSalida(src, "0.30000000000000004 10000000 0.3333333333333333 -0 1e21 1e-7 2.5\n0.000001|100000000000000000000\n");
+    try esperarSalida(src, "0.30000000000000004 10000000.0 0.3333333333333333 -0.0 1e21 1e-7 2.5\n0.000001|100000000000000000000.0\n");
 }
 
 test "NaN no es igual ni ordenable" {
@@ -590,7 +590,7 @@ test "librería estándar: matematicas" {
         \\    imprimir(matematicas.maximo(3, 8))
         \\fin
     ;
-    try esperarSalida(src, "4\n1024\n5\n3\n8\n");
+    try esperarSalida(src, "4.0\n1024.0\n5\n3\n8\n");
 }
 
 test "librería estándar: cadena" {
@@ -639,8 +639,8 @@ test "json: escapes unicode, control, -0 y no finitos" {
         \\    imprimir(e.mensaje)
         \\fin
     ;
-    try esperarSalida(src, "9 -0 1e21\n" ++
-        "[\"x\\u0000y\\ty\",0.5,-0]\n" ++
+    try esperarSalida(src, "9 -0.0 1e21\n" ++
+        "[\"x\\u0000y\\ty\",0.5,-0.0]\n" ++
         "JSON no admite el decimal nan\n" ++
         "JSON inválido: escape inválido en cadena\n");
 }
@@ -871,7 +871,7 @@ test "bd: tablas, claves foraneas, parametros, JOIN, GROUP BY y ORDER BY" {
         \\    imprimir(bd.ejecutar(con, "UPDATE viaje SET lluvia = 0 WHERE minutos > ?", [25]))
         \\    bd.cerrar(con)
         \\fin
-    , "combi 2 35\ntaxi 1 20\n2\n");
+    , "combi 2 35.0\ntaxi 1 20.0\n2\n");
 }
 
 test "bd: errores de SQL, de clave foranea y de uso son capturables" {
@@ -967,4 +967,35 @@ test "limite de memoria corta el crecimiento sin fin" {
 
 test "sin limites un programa termina igual" {
     try esperarSalida("s = 0" ++ "\npara i en rango(1000)" ++ "\n    s = s + i" ++ "\nfin" ++ "\nimprimir(s)", "499500" ++ "\n");
+}
+
+test "igualdad: por valor en colecciones y estructura, identidad en modelo (I11)" {
+    try esperarSalida(
+        "estructura P" ++ "\n    x: entero" ++ "\nfin" ++ "\nmodelo C" ++ "\n    n: entero" ++ "\nfin" ++
+            "\nimprimir([1, [2]] == [1, [2]], [1, 2] == [2, 1], {\"a\": 1} == {\"a\": 1})" ++
+            "\nimprimir(P(1) == P(1), P(1) == P(2))" ++
+            "\na = C(1)" ++ "\nb = C(1)" ++ "\nc = a" ++ "\nimprimir(a == b, a == c)" ++
+            "\nl = [1]" ++ "\nagregar(l, l)" ++ "\nimprimir(l == l)",
+        "verdadero falso verdadero" ++ "\n" ++ "verdadero falso" ++ "\n" ++ "falso verdadero" ++ "\n" ++ "verdadero" ++ "\n",
+    );
+}
+
+test "asignacion a indice evalua de izquierda a derecha (I14)" {
+    try esperarSalida(
+        "funcion marca(n, v)" ++ "\n    imprimir(n)" ++ "\n    retornar v" ++ "\nfin" ++
+            "\nl = [0, 0]" ++ "\nmarca(\"x\", l)[marca(\"i\", 1)] = marca(\"v\", 9)" ++ "\nimprimir(l)",
+        "x" ++ "\n" ++ "i" ++ "\n" ++ "v" ++ "\n" ++ "[0, 9]" ++ "\n",
+    );
+}
+
+test "importar un modulo estandar inexistente es un error" {
+    const toks = try lexer.tokenizar(std.testing.allocator, "importar noexiste");
+    defer std.testing.allocator.free(toks);
+    var p = parser.Parser.init(std.testing.allocator, toks);
+    defer p.deinit();
+    const programa = try p.parsePrograma();
+    var interp = try Interprete.init(std.testing.allocator);
+    defer interp.deinit();
+    try std.testing.expectError(error.ErrorEjecucion, interp.ejecutar(programa));
+    try std.testing.expect(std.mem.indexOf(u8, interp.diag.?, "no existe el módulo 'noexiste'") != null);
 }

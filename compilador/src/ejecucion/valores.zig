@@ -3,6 +3,7 @@
 const std = @import("std");
 const ast = @import("../sintaxis/ast.zig");
 const numeros = @import("../numeros.zig");
+const limites = @import("../limites.zig");
 const Interprete = @import("interprete.zig").Interprete;
 
 const Stmt = ast.Stmt;
@@ -106,17 +107,63 @@ pub fn ordenNumerico(a: Valor, b: Valor) ?std.math.Order {
     };
 }
 
+/// `==` as in mainstream languages (decision I11): numbers, texts, lists,
+/// dictionaries and `estructura` instances compare by value, deeply; `modelo`
+/// instances and everything else (functions, types, modules, errors) by identity.
 pub fn sonIguales(a: Valor, b: Valor) bool {
+    return igualesHasta(a, b, 0);
+}
+
+fn igualesHasta(a: Valor, b: Valor, profundidad: usize) bool {
     if (comoDecimal(a) != null and comoDecimal(b) != null) {
         const orden = ordenNumerico(a, b) orelse return false;
         return orden == .eq;
     }
     if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
+    // A list that contains itself would recurse forever: past the display depth
+    // limit only identity counts.
+    const hondo = profundidad >= limites.anidamiento;
     return switch (a) {
         .texto => std.mem.eql(u8, a.texto, b.texto),
         .logico => a.logico == b.logico,
         .nulo => true,
-        else => false,
+        .lista => |x| {
+            const y = b.lista;
+            if (x == y) return true;
+            if (hondo or x.items.len != y.items.len) return false;
+            for (x.items, y.items) |ex, ey| if (!igualesHasta(ex, ey, profundidad + 1)) return false;
+            return true;
+        },
+        .diccionario => |x| {
+            const y = b.diccionario;
+            if (x == y) return true;
+            if (hondo or x.count() != y.count()) return false;
+            for (x.keys(), x.values()) |k, v| {
+                const otro = y.get(k) orelse return false;
+                if (!igualesHasta(v, otro, profundidad + 1)) return false;
+            }
+            return true;
+        },
+        .instancia => |x| {
+            const y = b.instancia;
+            if (x == y) return true;
+            if (x.tipo != y.tipo or x.tipo.es_referencia or hondo) return false;
+            if (x.campos.count() != y.campos.count()) return false;
+            var it = x.campos.iterator();
+            while (it.next()) |e| {
+                const otro = y.campos.get(e.key_ptr.*) orelse return false;
+                if (!igualesHasta(e.value_ptr.*, otro, profundidad + 1)) return false;
+            }
+            return true;
+        },
+        .funcion => a.funcion == b.funcion,
+        .nativa => a.nativa == b.nativa,
+        .tipo => a.tipo == b.tipo,
+        .metodo => a.metodo == b.metodo,
+        .falla => a.falla == b.falla,
+        .promesa => a.promesa == b.promesa,
+        .modulo => a.modulo == b.modulo,
+        .entero, .decimal => unreachable, // handled above
     };
 }
 

@@ -620,6 +620,14 @@ pub const Parser = struct {
             },
             .corchete_izq => return self.parseListaLiteral(),
             .llave_izq => return self.parseDiccLiteral(),
+            .invalido => {
+                if (t.lexema.len > 0 and t.lexema[0] == '"') {
+                    if (numeros.escapeInvalido(t.lexema)) |c|
+                        return self.fallar("secuencia de escape desconocida '\\{c}' en el texto (válidas: \\n \\t \\r \\0 \\\\ \\\")", .{c});
+                    return self.fallar("texto sin cerrar: falta la comilla final", .{});
+                }
+                return self.fallar("carácter no válido: '{s}'", .{t.lexema});
+            },
             else => return self.fallar("expresión inesperada: {s}", .{@tagName(t.tipo)}),
         }
     }
@@ -843,4 +851,28 @@ test "intentar / capturar y lanzar" {
 test "esperar e hilo" {
     try esperarAST("r = esperar tarea()", "(programa (asignar r (kw_esperar (llamar tarea))))");
     try esperarAST("hilo trabajar()", "(programa (hilo (llamar trabajar)))");
+}
+
+fn diagnosticoDe(fuente: []const u8) ![]const u8 {
+    const toks = try lexer.tokenizar(std.testing.allocator, fuente);
+    defer std.testing.allocator.free(toks);
+    var p = Parser.init(std.testing.allocator, toks);
+    defer p.deinit();
+    try std.testing.expectError(error.ErrorSintaxis, p.parsePrograma());
+    return std.testing.allocator.dupe(u8, p.diag.?.mensaje);
+}
+
+test "escape desconocido es error lexico y los validos siguen funcionando (N7)" {
+    const m = try diagnosticoDe("x = \"a\\qb\"");
+    defer std.testing.allocator.free(m);
+    try std.testing.expect(std.mem.indexOf(u8, m, "secuencia de escape desconocida '\\q'") != null);
+    const sin_cerrar = try diagnosticoDe("x = \"abc");
+    defer std.testing.allocator.free(sin_cerrar);
+    try std.testing.expectEqualStrings("texto sin cerrar: falta la comilla final", sin_cerrar);
+
+    const toks = try lexer.tokenizar(std.testing.allocator, "x = \"\\n\\t\\r\\0\\\\\\\"\"");
+    defer std.testing.allocator.free(toks);
+    var p = Parser.init(std.testing.allocator, toks);
+    defer p.deinit();
+    _ = try p.parsePrograma();
 }

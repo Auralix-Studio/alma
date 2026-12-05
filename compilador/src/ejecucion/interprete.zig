@@ -389,6 +389,8 @@ pub const Interprete = struct {
             try self.global.definir(self.allocator, imp.que, modv);
         } else if (!con_so and esModuloDelSistema(imp.que)) {
             return self.fallar("el módulo '{s}' no está disponible en este entorno", .{imp.que});
+        } else {
+            return self.fallar("no existe el módulo '{s}' (estándar: matematicas, cadena, sistema, json, red, bd)", .{imp.que});
         }
     }
 
@@ -570,15 +572,18 @@ pub const Interprete = struct {
                 try env.definir(self.allocator, d.nombre, v);
                 return .normal;
             },
+            // Left to right, as in Java, C# and JavaScript (decision I14): target
+            // object, then index, then the value.
             .asignacion => |asig| {
-                const v = try self.copiarValor(try self.evalExpr(asig.valor, env));
                 switch (asig.objetivo.*) {
                     .identificador => |nombre| {
+                        const v = try self.copiarValor(try self.evalExpr(asig.valor, env));
                         if (!env.asignar(nombre, v)) try env.definir(self.allocator, nombre, v);
                     },
                     .indice => |ix| {
                         const obj = try self.evalExpr(ix.objeto, env);
                         const idx = try self.evalExpr(ix.indice, env);
+                        const v = try self.copiarValor(try self.evalExpr(asig.valor, env));
                         switch (obj) {
                             .lista => |lst| {
                                 const i = try self.indiceValido(lst, idx);
@@ -593,6 +598,7 @@ pub const Interprete = struct {
                     },
                     .acceso => |ac| {
                         const obj = try self.evalExpr(ac.objeto, env);
+                        const v = try self.copiarValor(try self.evalExpr(asig.valor, env));
                         const inst = switch (obj) {
                             .instancia => |ins| ins,
                             else => return self.fallar("solo las instancias tienen campos asignables", .{}),
@@ -603,7 +609,10 @@ pub const Interprete = struct {
                             return self.fallar("el tipo '{s}' no tiene el campo '{s}'", .{ inst.tipo.nombre, ac.campo });
                         }
                     },
-                    else => return self.fallar("objetivo de asignación no soportado", .{}),
+                    else => {
+                        _ = try self.evalExpr(asig.valor, env);
+                        return self.fallar("objetivo de asignación no soportado", .{});
+                    },
                 }
                 return .normal;
             },
