@@ -4,6 +4,10 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
+    // Release builds strip debug info: on Windows the PDB GUID changes on every link,
+    // which would break the byte-for-byte reproducibility check in release.yml.
+    const strip = b.option(bool, "strip", "Omite la información de depuración (binarios publicados)");
+
     // Binario del CLI: alma <comando> [args]
     const exe = b.addExecutable(.{
         .name = "alma",
@@ -12,6 +16,7 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .link_libc = true,
+            .strip = strip,
         }),
     });
     agregarSqlite(b, exe.root_module);
