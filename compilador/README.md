@@ -6,7 +6,7 @@ Front-end del compilador del lenguaje **Alma** (ecosistema Auralix).
 `alma ejecutar archivo.alma` corre programas de verdad: funciones, listas y diccionarios + `para`,
 `estructura` (valor) vs `modelo` (referencia) con **métodos**, **manejo de errores** (`intentar`/`capturar`/`lanzar`),
 **async** (`asincrona`/`esperar`/`hilo`), **análisis semántico** (`alma analizar`) y
-**módulos multi-archivo** + paquetes. Léxico híbrido (indentación + `fin`). Pruebas unitarias con `zig build test` y pruebas del CLI con `./pruebas/cli.ps1`.
+**módulos multi-archivo** + paquetes. Léxico híbrido (indentación + `fin`). Pruebas unitarias con `zig build test` y pruebas del CLI con `zig build pruebas-cli` (Windows, Linux x64 y ARM64), diferenciales con `zig build diferencial` y ejemplos con `zig build ejemplos`.
 
 ## Requisitos
 - **Zig 0.16.x**. Descarga: <https://ziglang.org/download/>

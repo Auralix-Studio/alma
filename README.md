@@ -168,7 +168,7 @@ alma/
 │   │   └── ejecucion/          Intérprete tree-walking + GC
 │   └── pruebas/
 │       ├── diferenciales/      Intérprete vs C vs propio (`zig build diferencial`)
-│       └── *.ps1               Suites CLI, límites, módulos, compilación, propio
+│       └── cli/cli.zig         Suites CLI, límites, módulos, compilación, propio (`zig build pruebas-cli`)
 ├── docs/                       Ver docs/README.md
 │   ├── especificacion/         Léxico, gramática, semántica, módulos, stdlib, backends
 │   ├── guias/                  Tutorial
