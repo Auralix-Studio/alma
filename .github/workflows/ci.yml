@@ -78,6 +78,16 @@ jobs:
         run: zig build diferencial
         working-directory: ./compilador
 
+      - name: Pruebas de ejemplos
+        run: zig build ejemplos
+        working-directory: ./compilador
+
+      # WebAssembly y bibliotecas Android (.so de 16 KB) del motor embebible.
+      - name: Compilar motor (wasm + Android)
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: zig build motor
+        working-directory: ./compilador
+
       # Las imágenes ARM64 de GitHub no garantizan PowerShell.
       - name: Pruebas de límites
         if: runner.arch != 'ARM64'

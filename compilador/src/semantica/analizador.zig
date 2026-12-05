@@ -9,8 +9,8 @@
 //!
 //! Usa resolución de nombres con una pila de ámbitos. Coherente con el intérprete,
 //! el alcance de las variables es a nivel de función (los bloques no crean ámbito).
-//! Nota: v0.1 reporta por nombre; las posiciones exactas (línea/columna) son un paso
-//! posterior (requiere propagar posiciones por el AST).
+//! Cada diagnóstico incluye archivo:línea:columna de la sentencia que lo originó
+//! (granularidad de sentencia, no de expresión).
 
 const std = @import("std");
 const lexer = @import("../lexico/lexer.zig");

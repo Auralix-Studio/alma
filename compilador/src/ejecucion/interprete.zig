@@ -23,7 +23,16 @@ const modulos = @import("../modulos.zig");
 const MemoriaGc = @import("memoria_gc.zig").Memoria;
 const numeros = @import("../numeros.zig");
 /// SQLite embebido (amalgamación compilada en build.zig) para el módulo `bd`.
-const sqlite = @cImport(@cInclude("sqlite3.h"));
+// The embedded engine (alma.wasm, libalma) builds without libc and runs learner code
+// sandboxed, so `sistema`, `red` and `bd` (SQLite) only exist in the CLI. Lazy
+// analysis keeps their native functions out of the embedded build.
+const con_so = @import("builtin").link_libc;
+const sqlite = if (con_so) @cImport(@cInclude("sqlite3.h")) else struct {
+    pub const sqlite3 = opaque {};
+    pub fn sqlite3_close_v2(_: *sqlite3) c_int {
+        return 0;
+    }
+};
 
 const Expr = ast.Expr;
 const Stmt = ast.Stmt;
@@ -506,16 +515,22 @@ pub const Interprete = struct {
         if (imp.desde != null) return; // los módulos de usuario los enlaza el empaquetador
         if (try self.cargarModuloEstandar(imp.que)) |modv| {
             try self.global.definir(self.allocator, imp.que, modv);
+        } else if (!con_so and esModuloDelSistema(imp.que)) {
+            return self.fallar("el módulo '{s}' no está disponible en este entorno", .{imp.que});
         }
+    }
+
+    fn esModuloDelSistema(nombre: []const u8) bool {
+        return std.mem.eql(u8, nombre, "sistema") or std.mem.eql(u8, nombre, "red") or std.mem.eql(u8, nombre, "bd");
     }
 
     fn cargarModuloEstandar(self: *Interprete, nombre: []const u8) ErrorEjec!?Valor {
         if (std.mem.eql(u8, nombre, "matematicas")) return .{ .modulo = try self.moduloMatematicas() };
         if (std.mem.eql(u8, nombre, "cadena")) return .{ .modulo = try self.moduloCadena() };
-        if (std.mem.eql(u8, nombre, "sistema")) return .{ .modulo = try self.moduloSistema() };
+        if (con_so and std.mem.eql(u8, nombre, "sistema")) return .{ .modulo = try self.moduloSistema() };
         if (std.mem.eql(u8, nombre, "json")) return .{ .modulo = try self.moduloJson() };
-        if (std.mem.eql(u8, nombre, "red")) return .{ .modulo = try self.moduloRed() };
-        if (std.mem.eql(u8, nombre, "bd")) return .{ .modulo = try self.moduloBd() };
+        if (con_so and std.mem.eql(u8, nombre, "red")) return .{ .modulo = try self.moduloRed() };
+        if (con_so and std.mem.eql(u8, nombre, "bd")) return .{ .modulo = try self.moduloBd() };
         return null;
     }
 

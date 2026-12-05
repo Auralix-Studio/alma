@@ -27,7 +27,7 @@ funcion principal()
     a = Vector3D(1.0, 2.0, 3.0)
     b = a            // 'estructura' se COPIA (valor)
     b.x = 99.0
-    imprimir(a.x)    // 1.0  — 'a' no cambió
+    imprimir(a.x)    // 1  — 'a' no cambió
 
     c = Contador(0)
     c.incrementar()
@@ -45,7 +45,8 @@ fin
 escrito en Alma. Zig sigue siendo la herramienta de construcción inicial.
 `alma compilar archivo.alma --backend=propio` ya genera ejecutables Windows x64
 sin compilador externo para un subconjunto experimental. El backend C, predeterminado,
-requiere `zig cc`. Véase el [plan de independencia](docs/planes/PLAN-INDEPENDENCIA.md).
+requiere `zig cc`. Véase el [plan de independencia](docs/planes/PLAN-INDEPENDENCIA.md) y el
+[plan maestro](docs/planes/PLAN-MAESTRO.md), que fija el estado vigente y el orden de trabajo.
 
 ---
 
@@ -204,6 +205,11 @@ Para instalar el binario `alma` en tu sistema, mirá [`distribucion/`](distribuc
 - [Gramática (EBNF)](docs/especificacion/02-gramatica.md)
 - [Índice de toda la documentación](docs/README.md)
 - [El compilador por dentro](compilador/README.md)
+
+## Sitio web
+
+El sitio de Alma se mudó a un repositorio propio, **alma-web**, separado de este
+lenguaje. Pronto tendrá enlace público desde aquí.
 
 ---
 

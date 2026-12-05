@@ -54,6 +54,58 @@ pub fn build(b: *std.Build) void {
     run_diferencial.has_side_effects = true;
     const diferencial_step = b.step("diferencial", "Compara intérprete, backend C y backend propio");
     diferencial_step.dependOn(&run_diferencial.step);
+
+    // Pruebas de ejemplos: ejecuta ejemplos/**/<n>.alma con <n>.salida y compara stdout.
+    const ejemplos = b.addExecutable(.{
+        .name = "ejemplos",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("pruebas/ejemplos/ejemplos.zig"),
+            .target = b.graph.host,
+            .optimize = .Debug,
+        }),
+    });
+    const run_ejemplos = b.addRunArtifact(ejemplos);
+    run_ejemplos.addArtifactArg(exe);
+    run_ejemplos.addDirectoryArg(b.path("../ejemplos"));
+    _ = run_ejemplos.addOutputDirectoryArg("trabajo-ejemplos");
+    run_ejemplos.has_side_effects = true;
+    const ejemplos_step = b.step("ejemplos", "Ejecuta los ejemplos y compara su salida con <nombre>.salida");
+    ejemplos_step.dependOn(&run_ejemplos.step);
+
+    // Motor embebible (src/motor.zig): WebAssembly y bibliotecas Android (.so) sin libc.
+    const motor_step = b.step("motor", "Compila el motor: alma.wasm y libalma.so (Android arm64/armv7/x86_64)");
+    const motor_optimize: std.builtin.OptimizeMode = if (b.user_input_options.contains("optimize")) optimize else .ReleaseSmall;
+    {
+        const wasm = b.addExecutable(.{
+            .name = "alma",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("src/motor.zig"),
+                .target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding }),
+                .optimize = motor_optimize,
+            }),
+        });
+        wasm.entry = .disabled;
+        wasm.rdynamic = true;
+        motor_step.dependOn(&b.addInstallArtifact(wasm, .{ .dest_dir = .{ .override = .prefix } }).step);
+    }
+    const android = [_]struct { query: std.Target.Query, dir: []const u8 }{
+        .{ .query = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .android }, .dir = "android/arm64-v8a" },
+        .{ .query = .{ .cpu_arch = .arm, .os_tag = .linux, .abi = .androideabi }, .dir = "android/armeabi-v7a" },
+        .{ .query = .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .android }, .dir = "android/x86_64" },
+    };
+    for (android) |a| {
+        const lib = b.addLibrary(.{
+            .name = "alma",
+            .linkage = .dynamic,
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("src/motor.zig"),
+                .target = b.resolveTargetQuery(a.query),
+                .optimize = motor_optimize,
+            }),
+        });
+        lib.link_z_max_page_size = 16384; // Android 15+: páginas de 16 KB
+        motor_step.dependOn(&b.addInstallArtifact(lib, .{ .dest_dir = .{ .override = .{ .custom = a.dir } } }).step);
+    }
 }
 
 /// SQLite embebido para el módulo `bd`: se compila la amalgamación oficial (un solo

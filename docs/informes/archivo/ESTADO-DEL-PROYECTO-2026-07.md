@@ -1,3 +1,5 @@
+> Archivado: instantánea histórica; el estado vigente está en docs/planes/PLAN-MAESTRO.md.
+
 # Estado del proyecto Alma — documento de traspaso
 
 > Snapshot histórico de julio de 2026. Para los cambios del 2 de octubre y la dirección
