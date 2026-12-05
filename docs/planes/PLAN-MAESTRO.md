@@ -75,7 +75,7 @@ Criterio: Lighthouse ≥ 95 en rendimiento y accesibilidad en la portada; portad
 ## Fase 3: app «Aprende Alma» (Flutter)
 
 Repo nuevo `aprende-alma-code` + público `aprende-alma`, mismo flujo de versionado y
-release que Flux/MediaKeep (`com.auralix.aprende`). Cursos en `cursos/` del repo del
+release que Flux/MediaKeep (`pro.aurx.aprendealma`). Cursos en `cursos/` del repo del
 lenguaje, validados en CI contra el intérprete (cada solución pasa, cada ejercicio
 compila con la versión mínima declarada).
 
@@ -154,7 +154,7 @@ Mejoras de tipos (listas tipadas, enum, coincidir) y backends D2a→D2g: despué
 | F1.6 fuzzing (`zig build fuzz`), plazo de red de 30 s (E0320), semilla de `aleatorio` | Hecho |
 | El motor pasa por el analizador antes de ejecutar (igual que la CLI) | Hecho |
 | F2 web multipágina con el motor wasm en un Web Worker | Hecho, publicada en `alma-web` |
-| F3 app Flutter «Aprende Alma» (`pro.aurx.aprendealma`) | Siguiente |
+| F3a app Flutter «Aprende Alma» (`pro.aurx.aprendealma`): 5 unidades, 160 ejercicios validados con el motor | Hecho en `Auralix-Studio/aprende-alma-code`; falta probar en Android real |
 
 ## Resultado del spike del motor (2026-12-04)
 
