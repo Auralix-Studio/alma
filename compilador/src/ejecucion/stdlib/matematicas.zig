@@ -58,12 +58,22 @@ pub fn matMaximo(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
     if (args.len != 2) return interp.fallar("maximo espera 2 argumentos", .{});
     return if (try decArg(interp, args[0], "maximo") >= try decArg(interp, args[1], "maximo")) args[0] else args[1];
 }
+/// Semilla usada en wasm/freestanding cuando el anfitrión no fija ninguna: ahí no hay
+/// fuente de entropía, y una dirección de pila (lo de antes) es igual de predecible.
+const semilla_sin_entropia: u64 = 0x9E3779B97F4A7C15;
+
+/// Entropía del sistema si existe; si no, la constante fija documentada arriba.
+fn semillaPorDefecto(interp: *Interprete) u64 {
+    if (comptime @import("builtin").os.tag == .freestanding) return semilla_sin_entropia;
+    var bytes: [8]u8 = undefined;
+    // Se reutiliza el Io del anfitrión; sin él, el Io monohilo global basta para pedir entropía.
+    const io = interp.io orelse std.Io.Threaded.global_single_threaded.io();
+    io.random(&bytes);
+    return std.mem.readInt(u64, &bytes, .little);
+}
 pub fn matAleatorio(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
     _ = args;
-    if (interp.prng == null) {
-        var semilla_local: u8 = 0;
-        interp.prng = std.Random.DefaultPrng.init(@intFromPtr(&semilla_local));
-    }
+    if (interp.prng == null) interp.prng = std.Random.DefaultPrng.init(interp.semilla_aleatoria orelse semillaPorDefecto(interp));
     const p = &interp.prng.?;
     return .{ .decimal = p.random().float(f64) };
 }

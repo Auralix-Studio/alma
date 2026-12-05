@@ -40,7 +40,15 @@ pub fn nativaRango(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
     } else {
         return interp.fallarCon(.E0308, "rango espera 1 o 2 argumentos", .{});
     }
+    // Check the size up front: the memory limit is only enforced at safe points, so
+    // rango(0, 10^12) would otherwise exhaust the host before the next check.
+    const largo: u64 = if (fin > inicio) @as(u64, @intCast(fin -% inicio)) else 0;
+    if (interp.limite_memoria) |tope| {
+        const bytes = std.math.mul(u64, largo, @sizeOf(Valor)) catch std.math.maxInt(u64);
+        if (bytes > tope -| interp.memoria_gc.bytes) return interp.fallarLimite("se superó el límite de memoria de {d} KB", .{tope / 1024});
+    }
     const lst = try interp.nuevaLista();
+    try lst.ensureTotalCapacity(interp.allocator, std.math.cast(usize, largo) orelse return error.OutOfMemory);
     var k = inicio;
     while (k < fin) : (k += 1) try lst.append(interp.allocator, .{ .entero = k });
     return .{ .lista = lst };

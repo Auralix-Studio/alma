@@ -9,10 +9,15 @@ Fecha: 2026-10-03. Propuesta; solo se implementó lo descrito en «Hecho».
 - **Hecho** (commit `68c48a8`): el cuerpo de la respuesta se lee con un tope
   (`limites.red_respuesta`, 50 MB, configurable con `--limite-red`); las
   cabeceras con CR/LF, `:` en el nombre o nombre vacío se rechazan.
-- **Pendiente: timeout.** `std.http.Client.fetch` no acepta timeout y
-  `ConnectTcpOptions.timeout` no se propaga a la conexión real en 0.16. Hoy una
-  petición a un servidor que no responde bloquea el programa indefinidamente.
-  `limites.red_timeout_ms` queda reservado.
+- **Hecho: timeout total de petición** (`limites.red_timeout_ms`, 30 s). Se
+  implementó la opción (a) de la tabla: `red.peticionConPlazo` lanza la petición
+  y un temporizador (`io.sleep`) como tareas concurrentes de un `std.Io.Select`;
+  gana la primera y se cancela la otra. Al vencer, el programa Alma recibe el
+  error «la petición de red superó el tiempo límite de 30 s». Sin concurrencia
+  disponible (`error.ConcurrencyUnavailable`) se pide sin plazo. Una prueba
+  levanta un servidor TCP local que acepta y no responde y comprueba el
+  `error.Timeout`. Limitación: la resolución DNS vía `getaddrinfo` puede no ser
+  cancelable en todos los sistemas.
 
 ## Timeout en el intérprete
 

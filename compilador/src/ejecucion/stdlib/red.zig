@@ -4,6 +4,7 @@ const std = @import("std");
 const valores = @import("../valores.zig");
 const Interprete = @import("../interprete.zig").Interprete;
 const sistema = @import("sistema.zig");
+const limites = @import("../../limites.zig");
 
 const Buffer = std.ArrayListUnmanaged(u8);
 const ErrorEjec = valores.ErrorEjec;
@@ -13,8 +14,8 @@ const Valor = valores.Valor;
 
 /// Realiza una petición HTTP y devuelve un diccionario {estado, ok, cuerpo}.
 /// El cuerpo de la respuesta se acota a `interp.limite_red` bytes (StreamTooLong).
-/// La librería std 0.16 no expone un timeout de petición en std.http.Client: ver
-/// docs/propuestas/PROPUESTA-RED-TLS.md; `limites.red_timeout_ms` queda reservado.
+/// std.http.Client 0.16 no tiene timeout total de petición, así que `peticionConPlazo`
+/// la corre como tarea concurrente y la cancela si vence `limites.red_timeout_ms`.
 pub fn redPeticion(interp: *Interprete, url: []const u8, metodo: std.http.Method, payload: ?[]const u8, extra: []const std.http.Header) ErrorEjec!Valor {
     const io = try sistema.ioDe(interp);
     const gpa = interp.arena.child_allocator;
@@ -22,8 +23,9 @@ pub fn redPeticion(interp: *Interprete, url: []const u8, metodo: std.http.Method
     var client: std.http.Client = .{ .allocator = gpa, .io = io };
     defer client.deinit();
 
-    const respuesta = peticionAcotada(&client, gpa, url, metodo, payload, extra, interp.limite_red) catch |err| switch (err) {
+    const respuesta = peticionConPlazo(&client, gpa, url, metodo, payload, extra, interp.limite_red, limites.red_timeout_ms) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
+        error.Timeout => return interp.fallar("la petición de red superó el tiempo límite de {d} s", .{limites.red_timeout_ms / 1000}),
         error.StreamTooLong => return interp.fallar("la respuesta de '{s}' supera el límite de {d} bytes", .{ url, interp.limite_red }),
         else => return interp.fallar("error de red al pedir '{s}': {s}", .{ url, @errorName(err) }),
     };
@@ -39,6 +41,64 @@ pub fn redPeticion(interp: *Interprete, url: []const u8, metodo: std.http.Method
     return .{ .diccionario = d };
 }
 
+const Respuesta = struct { estado: std.http.Status, cuerpo: []u8 };
+
+const ResultadoPlazo = union(enum) {
+    peticion: anyerror!Respuesta,
+    plazo: std.Io.Cancelable!void,
+};
+
+/// Corre `peticionAcotada` junto a un temporizador y devuelve `error.Timeout` si vence
+/// primero. Cancelar la tarea interrumpe connect/lectura/TLS (puntos de cancelación de
+/// std.Io), y `Select.cancel` espera a que termine antes de que el llamador libere el
+/// cliente. Sin concurrencia disponible se pide sin plazo, como antes.
+pub fn peticionConPlazo(
+    client: *std.http.Client,
+    gpa: std.mem.Allocator,
+    url: []const u8,
+    metodo: std.http.Method,
+    payload: ?[]const u8,
+    extra: []const std.http.Header,
+    limite: usize,
+    plazo_ms: u32,
+) !Respuesta {
+    const io = client.io;
+    var buffer: [2]ResultadoPlazo = undefined;
+    var sel = std.Io.Select(ResultadoPlazo).init(io, &buffer);
+    sel.concurrent(.peticion, peticionAcotada, .{ client, gpa, url, metodo, payload, extra, limite }) catch |err| switch (err) {
+        error.ConcurrencyUnavailable => return peticionAcotada(client, gpa, url, metodo, payload, extra, limite),
+    };
+    sel.concurrent(.plazo, esperarPlazo, .{ io, plazo_ms }) catch |err| switch (err) {
+        error.ConcurrencyUnavailable => {
+            sel.cancelDiscard(); // aborta la petición ya lanzada y reintenta sin plazo
+            return peticionAcotada(client, gpa, url, metodo, payload, extra, limite);
+        },
+    };
+    const primero = sel.await() catch |err| switch (err) {
+        error.Canceled => {
+            liberarRestos(&sel, gpa);
+            return error.Canceled;
+        },
+    };
+    liberarRestos(&sel, gpa);
+    return switch (primero) {
+        .peticion => |r| r,
+        .plazo => error.Timeout,
+    };
+}
+
+fn esperarPlazo(io: std.Io, ms: u32) std.Io.Cancelable!void {
+    return io.sleep(.fromMilliseconds(ms), .awake);
+}
+
+/// Cancela la tarea restante; si era la petición y llegó a terminar, libera su cuerpo.
+fn liberarRestos(sel: *std.Io.Select(ResultadoPlazo), gpa: std.mem.Allocator) void {
+    while (sel.cancel()) |r| switch (r) {
+        .peticion => |p| if (p) |ok| gpa.free(ok.cuerpo) else |_| {},
+        .plazo => {},
+    };
+}
+
 /// Igual que std.http.Client.fetch, pero lee el cuerpo con un tope de bytes en
 /// lugar de acumularlo sin límite.
 pub fn peticionAcotada(
@@ -49,7 +109,7 @@ pub fn peticionAcotada(
     payload: ?[]const u8,
     extra: []const std.http.Header,
     limite: usize,
-) !struct { estado: std.http.Status, cuerpo: []u8 } {
+) !Respuesta {
     const uri = try std.Uri.parse(url);
     var req = try client.request(metodo, uri, .{
         .redirect_behavior = if (payload == null) @enumFromInt(3) else .unhandled,

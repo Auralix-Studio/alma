@@ -117,6 +117,8 @@ pub const Interprete = struct {
     io: ?std.Io = null,
     /// Generador pseudoaleatorio (para `matematicas.aleatorio`), sembrado perezosamente.
     prng: ?std.Random.DefaultPrng = null,
+    /// Semilla fijada por el anfitrión para `aleatorio` (secuencia reproducible). null = entropía del SO.
+    semilla_aleatoria: ?u64 = null,
     /// Topes de lectura configurables (CLI: --limite-lectura, --limite-red).
     limite_archivo: usize = limites.archivo_datos,
     limite_red: usize = limites.red_respuesta,
