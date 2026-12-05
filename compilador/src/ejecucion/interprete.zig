@@ -34,6 +34,7 @@ const sistema = @import("stdlib/sistema.zig");
 const json = @import("stdlib/json.zig");
 const red = @import("stdlib/red.zig");
 const bd = @import("stdlib/bd.zig");
+const errores = @import("../errores.zig");
 const con_so = bd.con_so;
 pub const ErrorEjec = valores.ErrorEjec;
 const Lista = valores.Lista;
@@ -101,6 +102,8 @@ pub const Interprete = struct {
     stmt_pos: ast.Pos = .{},
     /// Posición asociada al último error.
     diag_pos: ast.Pos = .{},
+    /// Stable code of the last error (see errores.zig); E0300 until a site sets a specific one.
+    diag_codigo: errores.Codigo = .E0300,
     /// Valor de error en vuelo (fijado por `lanzar`; lo consume `capturar`).
     error_valor: ?Valor = null,
     profundidad_llamadas: usize = 0,
@@ -197,7 +200,7 @@ pub const Interprete = struct {
     pub fn puntoSeguro(self: *Interprete) ErrorEjec!void {
         if (self.limite_pasos) |tope| {
             self.pasos += 1;
-            if (self.pasos > tope) return self.fallarLimite("se superó el límite de {d} pasos; ¿hay un bucle infinito?", .{tope});
+            if (self.pasos > tope) return self.fallarLimite(.E0402, "se superó el límite de {d} pasos; ¿hay un bucle infinito?", .{tope});
         }
         self.bytes_reservados = self.memoria_gc.bytes;
         if (self.gc_pendiente or self.bytes_reservados -| self.gc_base >= self.limiteGc()) try self.recolectar();
@@ -205,7 +208,7 @@ pub const Interprete = struct {
             if (self.memoria_gc.bytes > tope) {
                 // Only live data counts: collect before blaming the program.
                 try self.recolectar();
-                if (self.memoria_gc.bytes > tope) return self.fallarLimite("se superó el límite de memoria de {d} KB", .{tope / 1024});
+                if (self.memoria_gc.bytes > tope) return self.fallarLimite(.E0403, "se superó el límite de memoria de {d} KB", .{tope / 1024});
             }
         }
     }
@@ -359,12 +362,18 @@ pub const Interprete = struct {
     }
 
     /// Like `fallar`, but `intentar` cannot catch it.
-    pub fn fallarLimite(self: *Interprete, comptime fmt: []const u8, args: anytype) ErrorEjec {
-        self.fallar(fmt, args) catch {};
+    pub fn fallarLimite(self: *Interprete, codigo: errores.Codigo, comptime fmt: []const u8, args: anytype) ErrorEjec {
+        self.fallarCon(codigo, fmt, args) catch {};
         return error.LimiteExcedido;
     }
 
+    /// Generic failure (E0300). Kept so library code that predates error codes keeps compiling.
     pub fn fallar(self: *Interprete, comptime fmt: []const u8, args: anytype) ErrorEjec {
+        return self.fallarCon(.E0300, fmt, args);
+    }
+
+    pub fn fallarCon(self: *Interprete, codigo: errores.Codigo, comptime fmt: []const u8, args: anytype) ErrorEjec {
+        self.diag_codigo = codigo;
         self.diag = blk: {
             const mensaje = std.fmt.allocPrint(self.allocator, fmt, args) catch break :blk "error de ejecución (sin memoria)";
             self.registrarGc(.{ .texto = mensaje }) catch break :blk "error de ejecución (sin memoria)";
@@ -389,9 +398,9 @@ pub const Interprete = struct {
         if (try self.cargarModuloEstandar(imp.que)) |modv| {
             try self.global.definir(self.allocator, imp.que, modv);
         } else if (!con_so and esModuloDelSistema(imp.que)) {
-            return self.fallar("el módulo '{s}' no está disponible en este entorno", .{imp.que});
+            return self.fallarCon(.E0509, "el módulo '{s}' no está disponible en este entorno", .{imp.que});
         } else {
-            return self.fallar("no existe el módulo '{s}' (estándar: matematicas, cadena, sistema, json, red, bd)", .{imp.que});
+            return self.fallarCon(.E0508, "no existe el módulo '{s}' (estándar: matematicas, cadena, sistema, json, red, bd)", .{imp.que});
         }
     }
 
@@ -514,7 +523,7 @@ pub const Interprete = struct {
             for (unidad.enlaces) |enlace| {
                 const origen = entornos.get(enlace.unidad).?;
                 const val = origen.obtener(enlace.nombre) orelse
-                    return self.fallar("'{s}' no está definido en el módulo de origen", .{enlace.nombre});
+                    return self.fallarCon(.E0502, "'{s}' no está definido en el módulo de origen", .{enlace.nombre});
                 try env.definir(self.allocator, enlace.nombre, val);
             }
             for (unidad.stmts) |*s| switch (s.dato) {
@@ -594,7 +603,7 @@ pub const Interprete = struct {
                                 const clave = try self.comoTexto(idx, "clave de diccionario");
                                 try d.put(self.allocator, clave, v);
                             },
-                            else => return self.fallar("solo se puede asignar a índices de listas o diccionarios", .{}),
+                            else => return self.fallarCon(.E0311, "solo se puede asignar a índices de listas o diccionarios", .{}),
                         }
                     },
                     .acceso => |ac| {
@@ -602,17 +611,17 @@ pub const Interprete = struct {
                         const v = try self.copiarValor(try self.evalExpr(asig.valor, env));
                         const inst = switch (obj) {
                             .instancia => |ins| ins,
-                            else => return self.fallar("solo las instancias tienen campos asignables", .{}),
+                            else => return self.fallarCon(.E0311, "solo las instancias tienen campos asignables", .{}),
                         };
                         if (inst.campos.getPtr(ac.campo)) |ptr| {
                             ptr.* = v;
                         } else {
-                            return self.fallar("el tipo '{s}' no tiene el campo '{s}'", .{ inst.tipo.nombre, ac.campo });
+                            return self.fallarCon(.E0310, "el tipo '{s}' no tiene el campo '{s}'", .{ inst.tipo.nombre, ac.campo });
                         }
                     },
                     else => {
                         _ = try self.evalExpr(asig.valor, env);
-                        return self.fallar("objetivo de asignación no soportado", .{});
+                        return self.fallarCon(.E0311, "objetivo de asignación no soportado", .{});
                     },
                 }
                 return .normal;
@@ -685,6 +694,8 @@ pub const Interprete = struct {
         };
         self.error_valor = falla;
         self.diag = falla.falla.mensaje;
+        self.diag_codigo = .E0314;
+        self.diag_pos = self.stmt_pos;
         return error.ErrorEjecucion;
     }
 
@@ -721,7 +732,7 @@ pub const Interprete = struct {
 
     pub fn construir(self: *Interprete, t: *const TipoDef, args: []const Valor) ErrorEjec!Valor {
         if (args.len != t.campos.len) {
-            return self.fallar("'{s}' espera {d} campo(s), recibió {d}", .{ t.nombre, t.campos.len, args.len });
+            return self.fallarCon(.E0308, "'{s}' espera {d} campo(s), recibió {d}", .{ t.nombre, t.campos.len, args.len });
         }
         const inst = try self.allocator.create(Instancia);
         inst.* = .{ .tipo = t };
@@ -772,7 +783,7 @@ pub const Interprete = struct {
                 for (claves, 0..) |k, j| buf[j] = .{ .texto = k };
                 break :blk buf;
             },
-            else => return self.fallar("'para' requiere una lista o diccionario (usa rango(n) para números)", .{}),
+            else => return self.fallarCon(.E0313, "'para' requiere una lista o diccionario (usa rango(n) para números)", .{}),
         };
         defer self.allocator.free(items);
         try self.raices_temporales.ensureUnusedCapacity(self.meta, items.len);
@@ -796,24 +807,24 @@ pub const Interprete = struct {
     pub fn comoLista(self: *Interprete, v: Valor, contexto: []const u8) ErrorEjec!*Lista {
         return switch (v) {
             .lista => |l| l,
-            else => self.fallar("se esperaba una lista para {s}", .{contexto}),
+            else => self.fallarCon(.E0309, "se esperaba una lista para {s}", .{contexto}),
         };
     }
 
     pub fn comoTexto(self: *Interprete, v: Valor, contexto: []const u8) ErrorEjec![]const u8 {
         return switch (v) {
             .texto => |t| t,
-            else => self.fallar("se esperaba texto para {s}", .{contexto}),
+            else => self.fallarCon(.E0309, "se esperaba texto para {s}", .{contexto}),
         };
     }
 
     pub fn indiceValido(self: *Interprete, lst: *Lista, idx: Valor) ErrorEjec!usize {
         const i = switch (idx) {
             .entero => |n| n,
-            else => return self.fallar("el índice debe ser un entero", .{}),
+            else => return self.fallarCon(.E0309, "el índice debe ser un entero", .{}),
         };
         if (i < 0 or i >= @as(i64, @intCast(lst.items.len))) {
-            return self.fallar("índice fuera de rango: {d} (longitud {d})", .{ i, lst.items.len });
+            return self.fallarCon(.E0304, "índice fuera de rango: {d} (longitud {d})", .{ i, lst.items.len });
         }
         return @intCast(i);
     }
@@ -822,7 +833,7 @@ pub const Interprete = struct {
         try self.entrarLlamada();
         defer self.profundidad_llamadas -= 1;
         if (args.len != f.params.len) {
-            return self.fallar("'{s}' espera {d} argumento(s), recibió {d}", .{ f.nombre, f.params.len, args.len });
+            return self.fallarCon(.E0308, "'{s}' espera {d} argumento(s), recibió {d}", .{ f.nombre, f.params.len, args.len });
         }
         const anterior = self.global;
         self.global = self.entornos_funciones.get(f) orelse self.global;
@@ -848,7 +859,7 @@ pub const Interprete = struct {
         try self.entrarLlamada();
         defer self.profundidad_llamadas -= 1;
         if (args.len != f.params.len) {
-            return self.fallar("'{s}' espera {d} argumento(s), recibió {d}", .{ f.nombre, f.params.len, args.len });
+            return self.fallarCon(.E0308, "'{s}' espera {d} argumento(s), recibió {d}", .{ f.nombre, f.params.len, args.len });
         }
         const anterior = self.global;
         self.global = self.entornos_funciones.get(f) orelse self.global;
@@ -864,14 +875,14 @@ pub const Interprete = struct {
     }
 
     pub fn entrarLlamada(self: *Interprete) ErrorEjec!void {
-        if (self.profundidad_llamadas >= limites.llamadas) return self.fallar("desbordamiento de pila", .{});
+        if (self.profundidad_llamadas >= limites.llamadas) return self.fallarCon(.E0404, "desbordamiento de pila", .{});
         self.profundidad_llamadas += 1;
     }
 
     pub fn esVerdadero(self: *Interprete, v: Valor) ErrorEjec!bool {
         return switch (v) {
             .logico => |b| b,
-            else => self.fallar("la condición debe ser un valor lógico (verdadero/falso)", .{}),
+            else => self.fallarCon(.E0307, "la condición debe ser un valor lógico (verdadero/falso)", .{}),
         };
     }
 
@@ -886,11 +897,11 @@ pub const Interprete = struct {
     pub fn evalExprInterna(self: *Interprete, e: *const Expr, env: *Entorno) ErrorEjec!Valor {
         switch (e.*) {
             .literal_entero => |s| {
-                const n = std.fmt.parseInt(i64, s, 10) catch return self.fallar("desbordamiento de entero", .{});
+                const n = std.fmt.parseInt(i64, s, 10) catch return self.fallarCon(.E0303, "desbordamiento de entero", .{});
                 return .{ .entero = n };
             },
             .literal_decimal => |s| {
-                const d = std.fmt.parseFloat(f64, s) catch return self.fallar("decimal inválido: {s}", .{s});
+                const d = std.fmt.parseFloat(f64, s) catch return self.fallarCon(.E0303, "decimal inválido: {s}", .{s});
                 return .{ .decimal = d };
             },
             .literal_texto => |s| return .{ .texto = try self.decodificarTexto(s) },
@@ -899,8 +910,8 @@ pub const Interprete = struct {
             .identificador => |nombre| {
                 if (env.obtener(nombre)) |v| return v;
                 if (sugerirNombre(env, nombre)) |m|
-                    return self.fallar("variable no definida: {s}; ¿quisiste decir '{s}'?", .{ nombre, m });
-                return self.fallar("variable no definida: {s}", .{nombre});
+                    return self.fallarCon(.E0301, "variable no definida: {s}; ¿quisiste decir '{s}'?", .{ nombre, m });
+                return self.fallarCon(.E0301, "variable no definida: {s}", .{nombre});
             },
             .unaria => |u| return self.evalUnaria(u, env),
             .binaria => |b| return self.evalBinaria(b, env),
@@ -910,7 +921,7 @@ pub const Interprete = struct {
                 switch (obj) {
                     .falla => |f| {
                         if (std.mem.eql(u8, ac.campo, "mensaje")) return .{ .texto = f.mensaje };
-                        return self.fallar("un error solo expone el campo 'mensaje'", .{});
+                        return self.fallarCon(.E0310, "un error solo expone el campo 'mensaje'", .{});
                     },
                     .instancia => |inst| {
                         if (inst.campos.get(ac.campo)) |val| return val;
@@ -922,13 +933,13 @@ pub const Interprete = struct {
                                 return .{ .metodo = bm };
                             }
                         }
-                        return self.fallar("el tipo '{s}' no tiene el campo ni método '{s}'", .{ inst.tipo.nombre, ac.campo });
+                        return self.fallarCon(.E0310, "el tipo '{s}' no tiene el campo ni método '{s}'", .{ inst.tipo.nombre, ac.campo });
                     },
                     .modulo => |m| {
                         if (m.miembros.get(ac.campo)) |val| return val;
-                        return self.fallar("el módulo '{s}' no tiene '{s}'", .{ m.nombre, ac.campo });
+                        return self.fallarCon(.E0310, "el módulo '{s}' no tiene '{s}'", .{ m.nombre, ac.campo });
                     },
-                    else => return self.fallar("solo las instancias, errores y módulos tienen miembros (acceso a '.{s}')", .{ac.campo}),
+                    else => return self.fallarCon(.E0310, "solo las instancias, errores y módulos tienen miembros (acceso a '.{s}')", .{ac.campo}),
                 }
             },
             .lista => |elems| {
@@ -956,9 +967,9 @@ pub const Interprete = struct {
                     .diccionario => |d| {
                         const clave = try self.comoTexto(idx, "clave de diccionario");
                         if (d.get(clave)) |v| return v;
-                        return self.fallar("clave no encontrada: {s}", .{clave});
+                        return self.fallarCon(.E0305, "clave no encontrada: {s}", .{clave});
                     },
-                    else => return self.fallar("solo se pueden indexar listas o diccionarios", .{}),
+                    else => return self.fallarCon(.E0306, "solo se pueden indexar listas o diccionarios", .{}),
                 }
             },
         }
@@ -968,20 +979,20 @@ pub const Interprete = struct {
         const v = try self.evalExpr(u.operando, env);
         switch (u.op) {
             .menos => return switch (v) {
-                .entero => |n| if (n == std.math.minInt(i64)) self.fallar("desbordamiento de entero", .{}) else .{ .entero = -n },
+                .entero => |n| if (n == std.math.minInt(i64)) self.fallarCon(.E0303, "desbordamiento de entero", .{}) else .{ .entero = -n },
                 .decimal => |d| .{ .decimal = -d },
-                else => self.fallar("la negación aritmética requiere un número", .{}),
+                else => self.fallarCon(.E0306, "la negación aritmética requiere un número", .{}),
             },
             .no_logico => return switch (v) {
                 .logico => |b| .{ .logico = !b },
-                else => self.fallar("'!' requiere un valor lógico", .{}),
+                else => self.fallarCon(.E0306, "'!' requiere un valor lógico", .{}),
             },
             // `esperar` resuelve una promesa; sobre cualquier otro valor es pass-through.
             .kw_esperar => return switch (v) {
                 .promesa => |p| p.valor,
                 else => v,
             },
-            else => return self.fallar("operador unario desconocido", .{}),
+            else => return self.fallarCon(.E0306, "operador unario desconocido", .{}),
         }
     }
 
@@ -1021,7 +1032,7 @@ pub const Interprete = struct {
 
         const li = comoDecimal(izq);
         const ld = comoDecimal(der);
-        if (li == null or ld == null) return self.fallar("la operación '{s}' requiere números", .{@tagName(op)});
+        if (li == null or ld == null) return self.fallarCon(.E0306, "la operación '{s}' requiere números", .{@tagName(op)});
 
         // Comparaciones por valor matemático exacto (sin pasar enteros por f64).
         // NaN no es ordenable: toda comparación de orden con NaN es falsa.
@@ -1046,9 +1057,9 @@ pub const Interprete = struct {
                 .mas => self.enteroComprobado(@addWithOverflow(x, y)),
                 .menos => self.enteroComprobado(@subWithOverflow(x, y)),
                 .por => self.enteroComprobado(@mulWithOverflow(x, y)),
-                .entre => if (y == 0) self.fallar("división por cero", .{}) else if (x == std.math.minInt(i64) and y == -1) self.fallar("desbordamiento de entero", .{}) else .{ .entero = @divTrunc(x, y) },
-                .modulo => if (y == 0) self.fallar("módulo por cero", .{}) else if (x == std.math.minInt(i64) and y == -1) .{ .entero = 0 } else .{ .entero = @rem(x, y) },
-                else => self.fallar("operador binario no soportado: {s}", .{@tagName(op)}),
+                .entre => if (y == 0) self.fallarCon(.E0302, "división por cero", .{}) else if (x == std.math.minInt(i64) and y == -1) self.fallarCon(.E0303, "desbordamiento de entero", .{}) else .{ .entero = @divTrunc(x, y) },
+                .modulo => if (y == 0) self.fallarCon(.E0302, "módulo por cero", .{}) else if (x == std.math.minInt(i64) and y == -1) .{ .entero = 0 } else .{ .entero = @rem(x, y) },
+                else => self.fallarCon(.E0306, "operador binario no soportado: {s}", .{@tagName(op)}),
             };
         } else {
             const x = li.?;
@@ -1057,15 +1068,15 @@ pub const Interprete = struct {
                 .mas => .{ .decimal = x + y },
                 .menos => .{ .decimal = x - y },
                 .por => .{ .decimal = x * y },
-                .entre => if (y == 0) self.fallar("división por cero", .{}) else .{ .decimal = x / y },
-                .modulo => self.fallar("'%' requiere enteros", .{}),
-                else => self.fallar("operador binario no soportado: {s}", .{@tagName(op)}),
+                .entre => if (y == 0) self.fallarCon(.E0302, "división por cero", .{}) else .{ .decimal = x / y },
+                .modulo => self.fallarCon(.E0306, "'%' requiere enteros", .{}),
+                else => self.fallarCon(.E0306, "operador binario no soportado: {s}", .{@tagName(op)}),
             };
         }
     }
 
     pub fn enteroComprobado(self: *Interprete, resultado: struct { i64, u1 }) ErrorEjec!Valor {
-        if (resultado[1] != 0) return self.fallar("desbordamiento de entero", .{});
+        if (resultado[1] != 0) return self.fallarCon(.E0303, "desbordamiento de entero", .{});
         return .{ .entero = resultado[0] };
     }
 
@@ -1079,7 +1090,7 @@ pub const Interprete = struct {
             .funcion => |f| return self.llamarFuncion(f, argv),
             .tipo => |t| return self.construir(t, argv),
             .metodo => |m| return self.llamarMetodo(m.instancia, m.funcion, argv),
-            else => return self.fallar("el valor no es invocable", .{}),
+            else => return self.fallarCon(.E0312, "el valor no es invocable", .{}),
         }
     }
 
@@ -1116,12 +1127,12 @@ pub const Interprete = struct {
     /// El nivel acota la recursión: una lista que se contiene a sí misma (o un
     /// anidamiento extremo) produce un error de Alma en vez de agotar el stack.
     pub fn formatearAnidado(self: *Interprete, out: *Buffer, v: Valor, nivel: usize) ErrorEjec!void {
-        if (nivel > limites.anidamiento) return self.fallar("estructura demasiado anidada para mostrarse (¿contiene un ciclo?)", .{});
+        if (nivel > limites.anidamiento) return self.fallarCon(.E0405, "estructura demasiado anidada para mostrarse (¿contiene un ciclo?)", .{});
         switch (v) {
             .nulo => try out.appendSlice(self.allocator, "nulo"),
             .entero => |n| {
                 var temporal: [32]u8 = undefined;
-                const bytes = std.fmt.bufPrint(&temporal, "{d}", .{n}) catch return self.fallar("no se pudo formatear el entero", .{});
+                const bytes = std.fmt.bufPrint(&temporal, "{d}", .{n}) catch return self.fallarCon(.E0318, "no se pudo formatear el entero", .{});
                 try out.appendSlice(self.allocator, bytes);
             },
             .decimal => |d| {

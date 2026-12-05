@@ -19,6 +19,7 @@ const ast = @import("../sintaxis/ast.zig");
 const modulos = @import("../modulos.zig");
 const numeros = @import("../numeros.zig");
 const diagnostico = @import("../diagnostico.zig");
+const errores = @import("../errores.zig");
 
 const Stmt = ast.Stmt;
 const Expr = ast.Expr;
@@ -27,6 +28,7 @@ const Error = std.mem.Allocator.Error;
 const sin_campos = [_]ast.Campo{};
 
 pub const Diagnostico = struct {
+    codigo: errores.Codigo,
     mensaje: []const u8,
     pos: ast.Pos = .{},
 };
@@ -153,9 +155,9 @@ pub const Analizador = struct {
         return null;
     }
 
-    fn err(self: *Analizador, comptime fmt: []const u8, args: anytype) Error!void {
+    fn err(self: *Analizador, codigo: errores.Codigo, comptime fmt: []const u8, args: anytype) Error!void {
         const msg = try std.fmt.allocPrint(self.a(), fmt, args);
-        try self.diagnosticos.append(self.a(), .{ .mensaje = msg, .pos = self.pos_actual });
+        try self.diagnosticos.append(self.a(), .{ .codigo = codigo, .mensaje = msg, .pos = self.pos_actual });
     }
 
     // — Entrada principal —
@@ -211,7 +213,7 @@ pub const Analizador = struct {
         switch (s.dato) {
             .funcion => |*f| {
                 if (self.cima().get(f.nombre)) |_| {
-                    try self.err("redefinición de '{s}'", .{f.nombre});
+                    try self.err(.E0201, "redefinición de '{s}'", .{f.nombre});
                 } else {
                     const ret = if (f.retorno) |ts| nombreATipo(ts) else Tipo.desconocido;
                     try self.definir(f.nombre, .{ .clase = .funcion, .aridad = f.params.len, .tipo = ret, .func = f });
@@ -229,7 +231,7 @@ pub const Analizador = struct {
 
     fn registrarTipoGlobal(self: *Analizador, nombre: []const u8, aridad: usize) Error!void {
         if (self.cima().get(nombre)) |_| {
-            try self.err("redefinición de '{s}'", .{nombre});
+            try self.err(.E0201, "redefinición de '{s}'", .{nombre});
         } else {
             try self.definir(nombre, .{ .clase = .tipo, .aridad = aridad, .tipo = .{ .instancia = nombre } });
         }
@@ -246,7 +248,7 @@ pub const Analizador = struct {
         switch (s.dato) {
             .declaracion => |d| {
                 if (self.cima().get(d.nombre)) |sim| {
-                    if (sim.importado) try self.err("no se puede redefinir el nombre importado '{s}'", .{d.nombre});
+                    if (sim.importado) try self.err(.E0204, "no se puede redefinir el nombre importado '{s}'", .{d.nombre});
                 }
                 try self.analizarExpr(d.valor);
                 const vt = self.tipoDeExpr(d.valor);
@@ -254,7 +256,7 @@ pub const Analizador = struct {
                 if (d.tipo) |ts| {
                     tipo_var = nombreATipo(ts);
                     if (!compatible(tipo_var, vt)) {
-                        try self.err("'{s}' es {s} pero se le asigna un valor {s}", .{ d.nombre, nombreTipo(tipo_var), nombreTipo(vt) });
+                        try self.err(.E0205, "'{s}' es {s} pero se le asigna un valor {s}", .{ d.nombre, nombreTipo(tipo_var), nombreTipo(vt) });
                     }
                 } else if (d.fijo) {
                     tipo_var = vt; // constante sin anotación: inferimos el tipo del valor
@@ -267,13 +269,13 @@ pub const Analizador = struct {
                     .identificador => |nombre| {
                         if (self.resolver(nombre)) |sim| {
                             if (sim.importado) {
-                                try self.err("no se puede reasignar el nombre importado '{s}'", .{nombre});
+                                try self.err(.E0204, "no se puede reasignar el nombre importado '{s}'", .{nombre});
                             } else if (sim.clase == .constante) {
-                                try self.err("no se puede reasignar la constante '{s}'", .{nombre});
+                                try self.err(.E0203, "no se puede reasignar la constante '{s}'", .{nombre});
                             } else if (sim.tipo != .desconocido) {
                                 const vt = self.tipoDeExpr(asig.valor);
                                 if (!compatible(sim.tipo, vt)) {
-                                    try self.err("'{s}' es {s} pero se le asigna un valor {s}", .{ nombre, nombreTipo(sim.tipo), nombreTipo(vt) });
+                                    try self.err(.E0205, "'{s}' es {s} pero se le asigna un valor {s}", .{ nombre, nombreTipo(sim.tipo), nombreTipo(vt) });
                                 }
                             }
                         } else {
@@ -285,22 +287,22 @@ pub const Analizador = struct {
             },
             .expresion => |e| try self.analizarExpr(e),
             .retornar => |maybe| {
-                if (self.prof_func == 0) try self.err("'retornar' fuera de una función", .{});
+                if (self.prof_func == 0) try self.err(.E0207, "'retornar' fuera de una función", .{});
                 if (maybe) |e| {
                     try self.analizarExpr(e);
                     if (self.retorno_actual != .desconocido) {
                         const vt = self.tipoDeExpr(e);
                         if (!compatible(self.retorno_actual, vt)) {
-                            try self.err("la función debe devolver {s} pero se retorna {s}", .{ nombreTipo(self.retorno_actual), nombreTipo(vt) });
+                            try self.err(.E0206, "la función debe devolver {s} pero se retorna {s}", .{ nombreTipo(self.retorno_actual), nombreTipo(vt) });
                         }
                     }
                 }
             },
             .romper => {
-                if (self.prof_bucle == 0) try self.err("'romper' fuera de un bucle", .{});
+                if (self.prof_bucle == 0) try self.err(.E0208, "'romper' fuera de un bucle", .{});
             },
             .continuar => {
-                if (self.prof_bucle == 0) try self.err("'continuar' fuera de un bucle", .{});
+                if (self.prof_bucle == 0) try self.err(.E0208, "'continuar' fuera de un bucle", .{});
             },
             .si => |si| {
                 for (si.ramas) |r| {
@@ -361,7 +363,7 @@ pub const Analizador = struct {
         }
         for (f.params, 0..) |p, i| {
             for (f.params[0..i]) |p2| {
-                if (std.mem.eql(u8, p.nombre, p2.nombre)) try self.err("parámetro duplicado '{s}' en '{s}'", .{ p.nombre, f.nombre });
+                if (std.mem.eql(u8, p.nombre, p2.nombre)) try self.err(.E0202, "parámetro duplicado '{s}' en '{s}'", .{ p.nombre, f.nombre });
             }
             const pt = if (p.tipo) |ts| nombreATipo(ts) else Tipo.desconocido;
             try self.definir(p.nombre, .{ .clase = .parametro, .tipo = pt });
@@ -375,7 +377,7 @@ pub const Analizador = struct {
     fn checarCampos(self: *Analizador, campos: []const ast.Campo) Error!void {
         for (campos, 0..) |c, i| {
             for (campos[0..i]) |c2| {
-                if (std.mem.eql(u8, c.nombre, c2.nombre)) try self.err("campo duplicado '{s}'", .{c.nombre});
+                if (std.mem.eql(u8, c.nombre, c2.nombre)) try self.err(.E0202, "campo duplicado '{s}'", .{c.nombre});
             }
         }
     }
@@ -387,7 +389,7 @@ pub const Analizador = struct {
             .literal_entero => |s| {
                 // El parser ya plegó `-9223372036854775808`; cualquier otra magnitud
                 // fuera de i64 es un error estático (docs/propuestas/PROPUESTA-NUMEROS.md).
-                if (numeros.valorLiteral(s) == null) try self.err("literal entero fuera del rango de i64: {s}", .{s});
+                if (numeros.valorLiteral(s) == null) try self.err(.E0209, "literal entero fuera del rango de i64: {s}", .{s});
             },
             .literal_decimal, .literal_texto, .literal_bool, .literal_nulo => {},
             .identificador => |nombre| {
@@ -398,9 +400,9 @@ pub const Analizador = struct {
                         while (it.next()) |k| s.considerar(k.*);
                     }
                     if (s.mejor) |m|
-                        try self.err("nombre no definido: '{s}'; ¿quisiste decir '{s}'?", .{ nombre, m })
+                        try self.err(.E0210, "nombre no definido: '{s}'; ¿quisiste decir '{s}'?", .{ nombre, m })
                     else
-                        try self.err("nombre no definido: '{s}'", .{nombre});
+                        try self.err(.E0210, "nombre no definido: '{s}'", .{nombre});
                 }
             },
             .unaria => |u| {
@@ -420,20 +422,20 @@ pub const Analizador = struct {
                     if (self.resolver(nombre)) |sim| {
                         if (sim.clase == .funcion) {
                             if (l.args.len != sim.aridad) {
-                                try self.err("la función '{s}' espera {d} argumento(s), se pasaron {d}", .{ nombre, sim.aridad, l.args.len });
+                                try self.err(.E0211, "la función '{s}' espera {d} argumento(s), se pasaron {d}", .{ nombre, sim.aridad, l.args.len });
                             } else if (sim.func) |f| {
                                 for (f.params, l.args) |p, arg| {
                                     if (p.tipo) |ts| {
                                         const pt = nombreATipo(ts);
                                         const at = self.tipoDeExpr(arg);
                                         if (!compatible(pt, at)) {
-                                            try self.err("el argumento '{s}' de '{s}' espera {s} pero recibe {s}", .{ p.nombre, nombre, nombreTipo(pt), nombreTipo(at) });
+                                            try self.err(.E0212, "el argumento '{s}' de '{s}' espera {s} pero recibe {s}", .{ p.nombre, nombre, nombreTipo(pt), nombreTipo(at) });
                                         }
                                     }
                                 }
                             }
                         } else if (sim.clase == .tipo and l.args.len != sim.aridad) {
-                            try self.err("el tipo '{s}' espera {d} campo(s), se pasaron {d}", .{ nombre, sim.aridad, l.args.len });
+                            try self.err(.E0211, "el tipo '{s}' espera {d} campo(s), se pasaron {d}", .{ nombre, sim.aridad, l.args.len });
                         }
                     }
                 }
@@ -460,16 +462,16 @@ pub const Analizador = struct {
     fn checarCondicion(self: *Analizador, e: *const Expr) Error!void {
         const t = self.tipoDeExpr(e);
         if (t != .desconocido and t != .logico) {
-            try self.err("la condición debe ser lógica (verdadero/falso), no {s}", .{nombreTipo(t)});
+            try self.err(.E0213, "la condición debe ser lógica (verdadero/falso), no {s}", .{nombreTipo(t)});
         }
     }
 
     fn exigirNumero(self: *Analizador, t: Tipo, ctx: []const u8) Error!void {
-        if (t != .desconocido and !esNumero(t)) try self.err("{s} debe ser un número, no {s}", .{ ctx, nombreTipo(t) });
+        if (t != .desconocido and !esNumero(t)) try self.err(.E0214, "{s} debe ser un número, no {s}", .{ ctx, nombreTipo(t) });
     }
 
     fn exigirLogico(self: *Analizador, t: Tipo, ctx: []const u8) Error!void {
-        if (t != .desconocido and t != .logico) try self.err("{s} debe ser lógico, no {s}", .{ ctx, nombreTipo(t) });
+        if (t != .desconocido and t != .logico) try self.err(.E0214, "{s} debe ser lógico, no {s}", .{ ctx, nombreTipo(t) });
     }
 
     fn checarUnaria(self: *Analizador, u: Expr.Unaria) Error!void {
@@ -489,7 +491,7 @@ pub const Analizador = struct {
                 if (ti != .desconocido and td != .desconocido) {
                     const num = esNumero(ti) and esNumero(td);
                     const txt = ti == .texto and td == .texto;
-                    if (!num and !txt) try self.err("'+' no se puede usar entre {s} y {s}", .{ nombreTipo(ti), nombreTipo(td) });
+                    if (!num and !txt) try self.err(.E0214, "'+' no se puede usar entre {s} y {s}", .{ nombreTipo(ti), nombreTipo(td) });
                 }
             },
             .menos, .por, .entre, .modulo => {

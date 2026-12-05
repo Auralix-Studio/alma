@@ -243,6 +243,20 @@ fn comandos(c: *Ctx) void {
     );
     r = c.invocar(&.{ "ejecutar", runtime });
     c.comprobar(r.codigo != 0 and tiene(r.texto, "antes del error"), "Se perdió la salida o el error de ejecución", .{});
+    c.comprobar(tiene(r.stderr, "error de ejecución [E0302]: división por cero"), "Falta el código en el error de ejecución: {s}", .{r.stderr});
+    // Every diagnostic kind prints its stable code between brackets.
+    r = c.invocar(&.{ "analizar", invalido });
+    c.comprobar(tiene(r.stderr, "error semántico [E0203]: no se puede reasignar la constante"), "Falta el código en el error semántico: {s}", .{r.stderr});
+    r = c.invocar(&.{ "ejecutar", c.guardar("sintaxis.alma", "x = (1 + 2\n") });
+    c.comprobar(r.codigo != 0 and tiene(r.stderr, "error de sintaxis [E0101]: "), "Falta el código en el error de sintaxis: {s}", .{r.stderr});
+    r = c.invocar(&.{ "explicar", "E0101" });
+    c.comprobar(r.codigo == 0 and tiene(r.stdout, "E0101: ") and tiene(r.stdout, "Ejemplo:"), "alma explicar E0101: {s}", .{r.stdout});
+    r = c.invocar(&.{ "explicar", "e301" });
+    c.comprobar(r.codigo == 0 and tiene(r.stdout, "E0301: Variable no definida"), "alma explicar acepta minúsculas: {s}", .{r.stdout});
+    r = c.invocar(&.{"explicar"});
+    c.comprobar(r.codigo == 0 and tiene(r.stdout, "E0101  ") and tiene(r.stdout, "E0509  "), "alma explicar sin argumento lista todo: {s}", .{r.stdout});
+    r = c.invocar(&.{ "explicar", "E9999" });
+    c.comprobar(r.codigo != 0, "alma explicar con un código inexistente debe fallar", .{});
 
     _ = c.guardar("operaciones.alma",
         \\exportar funcion doble(n: entero) -> entero
@@ -608,11 +622,11 @@ fn limites(c: *Ctx) void {
 fn modulos(c: *Ctx) void {
     var entrada = c.guardar("ciclo.alma", "importar f desde \"ciclo-b\"\nexportar funcion principal()\n    retornar 0\nfin\n");
     _ = c.guardar("ciclo-b.alma", "importar principal desde \"ciclo\"\nexportar funcion f()\n    retornar 0\nfin\n");
-    c.errorAlma(entrada, "ciclo de importación:");
+    c.errorAlma(entrada, "error de módulos [E0501]: ciclo de importación:");
     var r = c.invocar(&.{ "analizar", entrada });
     c.comprobar(tiene(r.stderr, "ciclo-b.alma:1:1:") and tiene(r.stderr, " -> "), "Ciclo sin cadena o posición", .{});
     const directo = c.guardar("directo.alma", "importar f desde \"directo\"\nexportar funcion f()\n    retornar 0\nfin\n");
-    c.errorAlma(directo, "ciclo de importación:");
+    c.errorAlma(directo, "error de módulos [E0501]: ciclo de importación:");
     _ = c.guardar("sub/x.alma", "exportar funcion f()\n    retornar 42\nfin\n");
     const alias = c.guardar("alias.alma", "importar f desde \"sub/x\"\nimportar f desde \"sub/../sub/x\"\nfuncion principal()\n    imprimir(f())\nfin\n");
     r = c.invocar(&.{ "ejecutar", alias });
@@ -637,10 +651,10 @@ fn modulos(c: *Ctx) void {
     entrada = c.guardar("con-constante.alma", "importar calcular desde \"mates\"\nfuncion principal()\n    imprimir(calcular())\nfin\n");
     r = c.invocar(&.{ "ejecutar", entrada });
     c.comprobar(r.codigo == 0 and std.mem.eql(u8, r.stdout, "5\n"), "Importaciones/constantes privadas: {s} {s}", .{ r.stderr, r.stdout });
-    c.errorAlma(c.guardar("privado.alma", "importar auxiliar desde \"mates\"\n"), "símbolo no exportado");
-    c.errorAlma(c.guardar("ausente.alma", "importar fantasma desde \"mates\"\n"), "símbolo no exportado");
-    c.errorAlma(c.guardar("filtrado.alma", "importar calcular desde \"mates\"\nfuncion principal()\n    auxiliar()\nfin\n"), "nombre no definido: 'auxiliar'");
-    c.errorAlma(c.guardar("selectivo.alma", "importar calcular desde \"mates\"\nfuncion principal()\n    otra()\nfin\n"), "nombre no definido: 'otra'");
+    c.errorAlma(c.guardar("privado.alma", "importar auxiliar desde \"mates\"\n"), "[E0502]: símbolo no exportado");
+    c.errorAlma(c.guardar("ausente.alma", "importar fantasma desde \"mates\"\n"), "[E0502]: símbolo no exportado");
+    c.errorAlma(c.guardar("filtrado.alma", "importar calcular desde \"mates\"\nfuncion principal()\n    auxiliar()\nfin\n"), "error semántico [E0210]: nombre no definido: 'auxiliar'");
+    c.errorAlma(c.guardar("selectivo.alma", "importar calcular desde \"mates\"\nfuncion principal()\n    otra()\nfin\n"), "error semántico [E0210]: nombre no definido: 'otra'");
     for ([_][]const u8{ "a", "b" }) |nombre| {
         const n: u32 = if (std.mem.eql(u8, nombre, "a")) 10 else 20;
         _ = c.guardar(fmt(c, "{s}.alma", .{nombre}), fmt(c, "funcion auxiliar()\n    retornar {d}\nfin\nexportar funcion {s}()\n    retornar auxiliar()\nfin\n", .{ n, nombre }));
@@ -668,11 +682,11 @@ fn modulos(c: *Ctx) void {
         r = c.correr(&.{binarioDefecto(c, aislado)}, .{});
         c.comprobar(r.codigo == 0 and std.mem.eql(u8, r.stdout, "10 20 99\n"), "Aislamiento {s} : {s} {s}", .{ backend, r.stderr, r.stdout });
     }
-    c.errorAlma(c.guardar("colision.alma", "importar a desde \"a\"\nfuncion a()\n    retornar 1\nfin\n"), "conflicto de nombre importado");
-    c.errorAlma(c.guardar("reasignar.alma", "importar a desde \"a\"\na = 1\n"), "no se puede reasignar el nombre importado");
-    c.errorAlma(c.guardar("anidado.alma", "funcion principal()\n    importar matematicas\nfin\n"), "importar solo se permite a nivel superior");
+    c.errorAlma(c.guardar("colision.alma", "importar a desde \"a\"\nfuncion a()\n    retornar 1\nfin\n"), "[E0503]: conflicto de nombre importado");
+    c.errorAlma(c.guardar("reasignar.alma", "importar a desde \"a\"\na = 1\n"), "[E0204]: no se puede reasignar el nombre importado");
+    c.errorAlma(c.guardar("anidado.alma", "funcion principal()\n    importar matematicas\nfin\n"), "[E0506]: importar solo se permite a nivel superior");
     _ = c.guardar("suelto.alma", "imprimir(99)\nexportar funcion f()\n    retornar 1\nfin\n");
-    c.errorAlma(c.guardar("usa-suelto.alma", "importar f desde \"suelto\"\n"), "sentencia de nivel superior no permitida");
+    c.errorAlma(c.guardar("usa-suelto.alma", "importar f desde \"suelto\"\n"), "[E0504]: sentencia de nivel superior no permitida");
     _ = c.guardar("base.alma",
         \\fijo X = crear()
         \\funcion crear()

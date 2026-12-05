@@ -37,18 +37,18 @@ pub const sqlite_estatico: sqlite.sqlite3_destructor_type = null;
 pub fn conexionDe(interp: *Interprete, v: Valor) ErrorEjec!*sqlite.sqlite3 {
     const id = switch (v) {
         .entero => |n| n,
-        else => return interp.fallar("bd: se esperaba una conexión (el resultado de bd.abrir)", .{}),
+        else => return interp.fallarCon(.E0309, "bd: se esperaba una conexión (el resultado de bd.abrir)", .{}),
     };
-    if (id < 1 or id > interp.conexiones.items.len) return interp.fallar("bd: conexión inválida: {d}", .{id});
-    return interp.conexiones.items[@intCast(id - 1)] orelse interp.fallar("bd: la conexión {d} está cerrada", .{id});
+    if (id < 1 or id > interp.conexiones.items.len) return interp.fallarCon(.E0317, "bd: conexión inválida: {d}", .{id});
+    return interp.conexiones.items[@intCast(id - 1)] orelse interp.fallarCon(.E0317, "bd: la conexión {d} está cerrada", .{id});
 }
 
 pub fn errorBd(interp: *Interprete, db: *sqlite.sqlite3, contexto: []const u8) ErrorEjec {
-    return interp.fallar("bd: {s}: {s}", .{ contexto, std.mem.span(sqlite.sqlite3_errmsg(db)) });
+    return interp.fallarCon(.E0317, "bd: {s}: {s}", .{ contexto, std.mem.span(sqlite.sqlite3_errmsg(db)) });
 }
 
 pub fn bdAbrir(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len != 1) return interp.fallar("abrir espera (ruta)", .{});
+    if (args.len != 1) return interp.fallarCon(.E0308, "abrir espera (ruta)", .{});
     const ruta = try interp.comoTexto(args[0], "ruta");
     const en_memoria = std.mem.eql(u8, ruta, ":memoria:") or std.mem.eql(u8, ruta, ":memory:");
     if (!en_memoria) _ = try sistema.ioDe(interp); // un archivo requiere el mismo permiso de E/S que `sistema`
@@ -60,14 +60,14 @@ pub fn bdAbrir(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
     if (rc != sqlite.SQLITE_OK) {
         defer _ = sqlite.sqlite3_close_v2(db);
         const motivo: []const u8 = if (db) |d| std.mem.span(sqlite.sqlite3_errmsg(d)) else "sin memoria";
-        return interp.fallar("bd: no se pudo abrir '{s}': {s}", .{ ruta, motivo });
+        return interp.fallarCon(.E0317, "bd: no se pudo abrir '{s}': {s}", .{ ruta, motivo });
     }
     interp.conexiones.appendAssumeCapacity(db);
     return .{ .entero = @intCast(interp.conexiones.items.len) };
 }
 
 pub fn bdCerrar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len != 1) return interp.fallar("cerrar espera (conexion)", .{});
+    if (args.len != 1) return interp.fallarCon(.E0308, "cerrar espera (conexion)", .{});
     const db = try conexionDe(interp, args[0]);
     if (sqlite.sqlite3_close_v2(db) != sqlite.SQLITE_OK) return errorBd(interp, db, "no se pudo cerrar");
     interp.conexiones.items[@intCast(args[0].entero - 1)] = null;
@@ -75,7 +75,7 @@ pub fn bdCerrar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
 }
 
 pub fn bdEjecutar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len < 2 or args.len > 3) return interp.fallar("ejecutar espera (conexion, sql) o (conexion, sql, parametros)", .{});
+    if (args.len < 2 or args.len > 3) return interp.fallarCon(.E0308, "ejecutar espera (conexion, sql) o (conexion, sql, parametros)", .{});
     const db = try conexionDe(interp, args[0]);
     const sql = try interp.comoTexto(args[1], "sql");
     const antes = sqlite.sqlite3_total_changes64(db);
@@ -84,17 +84,17 @@ pub fn bdEjecutar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
 }
 
 pub fn bdConsultar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len < 2 or args.len > 3) return interp.fallar("consultar espera (conexion, sql) o (conexion, sql, parametros)", .{});
+    if (args.len < 2 or args.len > 3) return interp.fallarCon(.E0308, "consultar espera (conexion, sql) o (conexion, sql, parametros)", .{});
     const db = try conexionDe(interp, args[0]);
     const sql = try interp.comoTexto(args[1], "sql");
     const filas = try interp.nuevaLista();
     const sentencias = try correrSql(interp, db, sql, if (args.len == 3) args[2] else null, filas);
-    if (sentencias != 1) return interp.fallar("bd: consultar admite exactamente una sentencia (recibió {d}); usa ejecutar para scripts", .{sentencias});
+    if (sentencias != 1) return interp.fallarCon(.E0317, "bd: consultar admite exactamente una sentencia (recibió {d}); usa ejecutar para scripts", .{sentencias});
     return .{ .lista = filas };
 }
 
 pub fn bdUltimoId(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len != 1) return interp.fallar("ultimo_id espera (conexion)", .{});
+    if (args.len != 1) return interp.fallarCon(.E0308, "ultimo_id espera (conexion)", .{});
     return .{ .entero = sqlite.sqlite3_last_insert_rowid(try conexionDe(interp, args[0])) };
 }
 
@@ -102,7 +102,7 @@ pub fn bdUltimoId(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
 /// cuando hay una sola sentencia. Si `filas` no es null, agrega cada fila resultante.
 /// Devuelve cuántas sentencias se ejecutaron.
 pub fn correrSql(interp: *Interprete, db: *sqlite.sqlite3, sql: []const u8, parametros: ?Valor, filas: ?*Lista) ErrorEjec!usize {
-    if (sql.len > std.math.maxInt(c_int)) return interp.fallar("bd: la sentencia SQL es demasiado grande", .{});
+    if (sql.len > std.math.maxInt(c_int)) return interp.fallarCon(.E0317, "bd: la sentencia SQL es demasiado grande", .{});
     var desplazamiento: usize = 0;
     var sentencias: usize = 0;
     while (desplazamiento < sql.len) {
@@ -116,10 +116,10 @@ pub fn correrSql(interp: *Interprete, db: *sqlite.sqlite3, sql: []const u8, para
         defer _ = sqlite.sqlite3_finalize(sentencia);
         sentencias += 1;
         if (parametros) |p| {
-            if (sentencias > 1) return interp.fallar("bd: los parámetros solo se admiten con una sola sentencia", .{});
+            if (sentencias > 1) return interp.fallarCon(.E0317, "bd: los parámetros solo se admiten con una sola sentencia", .{});
             try vincularParametros(interp, db, sentencia, p);
         } else if (sqlite.sqlite3_bind_parameter_count(sentencia) > 0) {
-            return interp.fallar("bd: la sentencia tiene parámetros pero no se pasaron valores", .{});
+            return interp.fallarCon(.E0317, "bd: la sentencia tiene parámetros pero no se pasaron valores", .{});
         }
         while (true) {
             const paso = sqlite.sqlite3_step(sentencia);
@@ -136,18 +136,18 @@ pub fn vincularParametros(interp: *Interprete, db: *sqlite.sqlite3, sentencia: *
     switch (parametros) {
         .lista => |lista| {
             if (lista.items.len != esperados)
-                return interp.fallar("bd: la sentencia espera {d} parámetros y recibió {d}", .{ esperados, lista.items.len });
+                return interp.fallarCon(.E0317, "bd: la sentencia espera {d} parámetros y recibió {d}", .{ esperados, lista.items.len });
             for (lista.items, 1..) |v, indice| try vincularUno(interp, db, sentencia, @intCast(indice), v);
         },
         .diccionario => |dicc| {
             if (dicc.count() != esperados)
-                return interp.fallar("bd: la sentencia espera {d} parámetros con nombre y recibió {d}", .{ esperados, dicc.count() });
+                return interp.fallarCon(.E0317, "bd: la sentencia espera {d} parámetros con nombre y recibió {d}", .{ esperados, dicc.count() });
             for (dicc.keys(), dicc.values()) |clave, v| {
                 const indice = try indiceParametro(interp, sentencia, clave);
                 try vincularUno(interp, db, sentencia, indice, v);
             }
         },
-        else => return interp.fallar("bd: los parámetros deben ser una lista (?) o un diccionario (:nombre)", .{}),
+        else => return interp.fallarCon(.E0317, "bd: los parámetros deben ser una lista (?) o un diccionario (:nombre)", .{}),
     }
 }
 
@@ -159,7 +159,7 @@ pub fn indiceParametro(interp: *Interprete, sentencia: *sqlite.sqlite3_stmt, cla
         const indice = sqlite.sqlite3_bind_parameter_index(sentencia, nombre.ptr);
         if (indice > 0) return indice;
     }
-    return interp.fallar("bd: la sentencia no tiene el parámetro ':{s}'", .{clave});
+    return interp.fallarCon(.E0317, "bd: la sentencia no tiene el parámetro ':{s}'", .{clave});
 }
 
 pub fn vincularUno(interp: *Interprete, db: *sqlite.sqlite3, sentencia: *sqlite.sqlite3_stmt, indice: c_int, v: Valor) ErrorEjec!void {
@@ -169,7 +169,7 @@ pub fn vincularUno(interp: *Interprete, db: *sqlite.sqlite3, sentencia: *sqlite.
         .decimal => |d| sqlite.sqlite3_bind_double(sentencia, indice, d),
         .logico => |b| sqlite.sqlite3_bind_int(sentencia, indice, @intFromBool(b)),
         .texto => |t| sqlite.sqlite3_bind_text64(sentencia, indice, if (t.len == 0) "" else t.ptr, t.len, sqlite_estatico, sqlite.SQLITE_UTF8),
-        else => return interp.fallar("bd: no se puede guardar un valor de tipo {s}", .{@tagName(v)}),
+        else => return interp.fallarCon(.E0317, "bd: no se puede guardar un valor de tipo {s}", .{@tagName(v)}),
     };
     if (rc != sqlite.SQLITE_OK) return errorBd(interp, db, "no se pudo vincular un parámetro");
 }

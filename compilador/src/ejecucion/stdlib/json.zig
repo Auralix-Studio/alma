@@ -23,7 +23,7 @@ pub const JsonParser = struct {
     }
 
     fn err(self: *JsonParser, m: []const u8) ErrorEjec {
-        return self.interp.fallar("JSON inválido: {s}", .{m});
+        return self.interp.fallarCon(.E0315, "JSON inválido: {s}", .{m});
     }
     fn ws(self: *JsonParser) void {
         while (self.pos < self.s.len) : (self.pos += 1) {
@@ -190,7 +190,7 @@ pub const JsonParser = struct {
 };
 
 pub fn jsonAnalizar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len != 1) return interp.fallar("analizar espera (texto)", .{});
+    if (args.len != 1) return interp.fallarCon(.E0308, "analizar espera (texto)", .{});
     const s = try interp.comoTexto(args[0], "json");
     var p = JsonParser{ .interp = interp, .s = s };
     return p.valor();
@@ -217,12 +217,12 @@ pub fn jsonEscribirCadena(interp: *Interprete, out: *Buffer, s: []const u8) Erro
 }
 
 pub fn jsonEscribir(interp: *Interprete, out: *Buffer, v: Valor, nivel: usize) ErrorEjec!void {
-    if (nivel > limites.anidamiento) return interp.fallar("estructura demasiado anidada para serializar (¿contiene un ciclo?)", .{});
+    if (nivel > limites.anidamiento) return interp.fallarCon(.E0405, "estructura demasiado anidada para serializar (¿contiene un ciclo?)", .{});
     switch (v) {
         .nulo => try out.appendSlice(interp.allocator, "null"),
         .entero => try interp.formatearValor(out, v),
         .decimal => |d| {
-            if (!std.math.isFinite(d)) return interp.fallar("JSON no admite el decimal {s}", .{if (std.math.isNan(d)) "nan" else if (d < 0) "-inf" else "inf"});
+            if (!std.math.isFinite(d)) return interp.fallarCon(.E0315, "JSON no admite el decimal {s}", .{if (std.math.isNan(d)) "nan" else if (d < 0) "-inf" else "inf"});
             try interp.formatearValor(out, v);
         },
         .logico => |b| try out.appendSlice(interp.allocator, if (b) "true" else "false"),
@@ -246,12 +246,12 @@ pub fn jsonEscribir(interp: *Interprete, out: *Buffer, v: Valor, nivel: usize) E
             }
             try out.append(interp.allocator, '}');
         },
-        else => return interp.fallar("no se puede serializar este valor a JSON", .{}),
+        else => return interp.fallarCon(.E0315, "no se puede serializar este valor a JSON", .{}),
     }
 }
 
 pub fn jsonSerializar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
-    if (args.len != 1) return interp.fallar("serializar espera 1 argumento", .{});
+    if (args.len != 1) return interp.fallarCon(.E0308, "serializar espera 1 argumento", .{});
     var out: Buffer = .empty;
     defer out.deinit(interp.allocator);
     try jsonEscribir(interp, &out, args[0], 0);

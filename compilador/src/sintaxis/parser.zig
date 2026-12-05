@@ -11,6 +11,7 @@ const tk = @import("../lexico/token.zig");
 const ast = @import("ast.zig");
 const limites = @import("../limites.zig");
 const numeros = @import("../numeros.zig");
+const errores = @import("../errores.zig");
 
 const Token = tk.Token;
 const Expr = ast.Expr;
@@ -26,7 +27,7 @@ pub const Parser = struct {
     profundidad: usize = 0,
     alturas: std.AutoHashMapUnmanaged(*Expr, usize) = .empty,
 
-    pub const Diagnostico = struct { mensaje: []const u8, linea: usize, columna: usize };
+    pub const Diagnostico = struct { codigo: errores.Codigo, mensaje: []const u8, linea: usize, columna: usize };
 
     pub fn init(child: std.mem.Allocator, tokens: []const Token) Parser {
         return .{ .tokens = tokens, .arena = std.heap.ArenaAllocator.init(child) };
@@ -64,7 +65,7 @@ pub const Parser = struct {
 
     fn consumir(self: *Parser, tipo: tk.TipoToken) ErrorParser!Token {
         if (self.verificar(tipo)) return self.avanzar();
-        return self.fallar("se esperaba {s} pero se encontró {s}", .{ @tagName(tipo), @tagName(self.actual().tipo) });
+        return self.fallar(.E0101, "se esperaba {s} pero se encontró {s}", .{ @tagName(tipo), @tagName(self.actual().tipo) });
     }
 
     fn consumirNuevaLinea(self: *Parser) ErrorParser!void {
@@ -72,9 +73,10 @@ pub const Parser = struct {
         _ = try self.consumir(.nueva_linea);
     }
 
-    fn fallar(self: *Parser, comptime fmt: []const u8, args: anytype) ErrorParser {
+    fn fallar(self: *Parser, codigo: errores.Codigo, comptime fmt: []const u8, args: anytype) ErrorParser {
         const t = self.actual();
         self.diag = .{
+            .codigo = codigo,
             .mensaje = std.fmt.allocPrint(self.a(), fmt, args) catch "error de sintaxis (sin memoria)",
             .linea = t.linea,
             .columna = t.columna,
@@ -101,7 +103,7 @@ pub const Parser = struct {
             },
             else => {},
         }
-        if (altura > limites.sintaxis) return self.fallar("límite de profundidad sintáctica excedido", .{});
+        if (altura > limites.sintaxis) return self.fallar(.E0401, "límite de profundidad sintáctica excedido", .{});
         const p = try self.a().create(Expr);
         p.* = e;
         try self.alturas.put(self.a(), p, altura);
@@ -109,7 +111,7 @@ pub const Parser = struct {
     }
 
     fn entrar(self: *Parser) ErrorParser!void {
-        if (self.profundidad >= limites.sintaxis) return self.fallar("límite de profundidad sintáctica excedido", .{});
+        if (self.profundidad >= limites.sintaxis) return self.fallar(.E0401, "límite de profundidad sintáctica excedido", .{});
         self.profundidad += 1;
     }
 
@@ -202,7 +204,7 @@ pub const Parser = struct {
         if (self.verificar(.dos_puntos)) {
             const nombre = switch (e.*) {
                 .identificador => |n| n,
-                else => return self.fallar("solo un identificador puede llevar anotación de tipo antes de '='", .{}),
+                else => return self.fallar(.E0106, "solo un identificador puede llevar anotación de tipo antes de '='", .{}),
             };
             _ = self.avanzar();
             const tipo = try self.consumir(.identificador);
@@ -252,7 +254,7 @@ pub const Parser = struct {
             },
             .kw_estructura => return self.parseEstructura(true),
             .kw_modelo => return self.parseModelo(true),
-            else => return self.fallar("'exportar' debe preceder a fijo/funcion/estructura/modelo, no {s}", .{@tagName(self.actual().tipo)}),
+            else => return self.fallar(.E0107, "'exportar' debe preceder a fijo/funcion/estructura/modelo, no {s}", .{@tagName(self.actual().tipo)}),
         }
     }
 
@@ -623,12 +625,12 @@ pub const Parser = struct {
             .invalido => {
                 if (t.lexema.len > 0 and t.lexema[0] == '"') {
                     if (numeros.escapeInvalido(t.lexema)) |c|
-                        return self.fallar("secuencia de escape desconocida '\\{c}' en el texto (válidas: \\n \\t \\r \\0 \\\\ \\\")", .{c});
-                    return self.fallar("texto sin cerrar: falta la comilla final", .{});
+                        return self.fallar(.E0104, "secuencia de escape desconocida '\\{c}' en el texto (válidas: \\n \\t \\r \\0 \\\\ \\\")", .{c});
+                    return self.fallar(.E0103, "texto sin cerrar: falta la comilla final", .{});
                 }
-                return self.fallar("carácter no válido: '{s}'", .{t.lexema});
+                return self.fallar(.E0105, "carácter no válido: '{s}'", .{t.lexema});
             },
-            else => return self.fallar("expresión inesperada: {s}", .{@tagName(t.tipo)}),
+            else => return self.fallar(.E0102, "expresión inesperada: {s}", .{@tagName(t.tipo)}),
         }
     }
 

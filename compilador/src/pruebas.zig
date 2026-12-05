@@ -18,4 +18,7 @@ test {
     _ = @import("codegen_pe.zig");
     _ = @import("modulos.zig");
     _ = @import("actualizar.zig");
+    _ = @import("errores.zig");
+    _ = @import("pruebas_errores.zig");
+    _ = @import("motor.zig");
 }
