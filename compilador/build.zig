@@ -144,9 +144,12 @@ pub fn build(b: *std.Build) void {
         motor_step.dependOn(&b.addInstallArtifact(wasm, .{ .dest_dir = .{ .override = .prefix } }).step);
     }
     const android = [_]struct { query: std.Target.Query, dir: []const u8 }{
-        .{ .query = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .android }, .dir = "android/arm64-v8a" },
-        .{ .query = .{ .cpu_arch = .arm, .os_tag = .linux, .abi = .androideabi }, .dir = "android/armeabi-v7a" },
-        .{ .query = .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .android }, .dir = "android/x86_64" },
+        // Plain Linux ABI on purpose: with `.android` Zig's std calls bionic (getauxval…)
+        // but the .so links no libc, so dlopen fails. Raw syscalls need nothing; the
+        // C ABI of the exports is integers and pointers, the same under both.
+        .{ .query = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .none }, .dir = "android/arm64-v8a" },
+        .{ .query = .{ .cpu_arch = .arm, .os_tag = .linux, .abi = .eabi }, .dir = "android/armeabi-v7a" },
+        .{ .query = .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .none }, .dir = "android/x86_64" },
     };
     for (android) |a| {
         const lib = b.addLibrary(.{

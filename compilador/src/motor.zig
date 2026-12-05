@@ -20,6 +20,28 @@ else if (builtin.single_threaded)
 else
     std.heap.smp_allocator;
 
+// The Android .so links no libc, yet std asks `getauxval` for the page size. Nothing
+// in the process would bind it (the .so has no DT_NEEDED), so dlopen failed; this
+// hidden definition reads /proc/self/auxv with raw syscalls and stays private to the .so.
+comptime {
+    if (builtin.os.tag == .linux and !builtin.link_libc and builtin.output_mode == .Lib)
+        @export(&getauxvalPropio, .{ .name = "getauxval", .visibility = .hidden });
+}
+
+fn getauxvalPropio(tipo: usize) callconv(.c) usize {
+    const linux = std.os.linux;
+    const fd = linux.open("/proc/self/auxv", .{ .ACCMODE = .RDONLY, .CLOEXEC = true }, 0);
+    if (linux.errno(fd) != .SUCCESS) return 0;
+    defer _ = linux.close(@intCast(fd));
+    var par: [2]usize = undefined;
+    const bytes = std.mem.asBytes(&par);
+    while (true) {
+        const n = linux.read(@intCast(fd), bytes.ptr, bytes.len);
+        if (linux.errno(n) != .SUCCESS or n != bytes.len or par[0] == 0) return 0;
+        if (par[0] == tipo) return par[1];
+    }
+}
+
 /// Hosts write the source here before calling `alma_ejecutar`.
 export fn alma_reservar(len: usize) ?[*]u8 {
     const buf = gpa.alloc(u8, len) catch return null;
