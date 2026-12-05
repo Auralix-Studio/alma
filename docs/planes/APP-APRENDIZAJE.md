@@ -128,7 +128,7 @@ navegador o son síncronos).
 
 | Fase | Entregables | Criterio de aceptación | Depende de |
 |---|---|---|---|
-| **0. Requisitos del lenguaje** | Decisiones de semántica abiertas (igualdad de referencias, orden en `x[i] = v`, escapes desconocidos); presupuesto de pasos y de memoria; `zig build wasm` con API JSON; validador de cursos en CI | La batería diferencial pasa igual en `alma.wasm` y en la CLI; un bucle infinito termina con error en < 1 s | Tus decisiones de la §8 |
+| **0. Requisitos del lenguaje** | Decisiones de semántica resueltas el 2026-12-05 (igualdad de referencias, orden en `x[i] = v`, escapes desconocidos); presupuesto de pasos y de memoria (hecho); `zig build wasm` con API JSON; validador de cursos en CI | La batería diferencial pasa igual en `alma.wasm` y en la CLI; un bucle infinito termina con error en < 1 s | Tus decisiones de la §8 |
 | **1. MVP web** | Módulos 1–5, cinco tipos de ejercicio, práctica libre, progreso local, sin conexión | 100 % de las soluciones validadas en CI; ejecución de un ejercicio < 100 ms (p95) en un móvil de gama media; prueba con 10–20 principiantes | 0 |
 | **2. Retención** | Módulos 6–9, XP, rachas, logros, recordatorios; cuentas y sincronización opcionales | Tasa de finalización de la lección 1→5 medida; sin pérdida de progreso al cambiar de dispositivo | 1 |
 | **3. Tiendas** | Apps Android/iOS (Capacitor), notificaciones, módulos 10–11 | Publicación en tiendas; funciona sin conexión | 2 |

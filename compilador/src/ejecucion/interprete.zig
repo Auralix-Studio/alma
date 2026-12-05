@@ -22,6 +22,7 @@ const limites = @import("../limites.zig");
 const modulos = @import("../modulos.zig");
 const MemoriaGc = @import("memoria_gc.zig").Memoria;
 const numeros = @import("../numeros.zig");
+const diagnostico = @import("../diagnostico.zig");
 const Expr = ast.Expr;
 const Stmt = ast.Stmt;
 const Buffer = std.ArrayListUnmanaged(u8);
@@ -897,6 +898,8 @@ pub const Interprete = struct {
             .literal_nulo => return .nulo,
             .identificador => |nombre| {
                 if (env.obtener(nombre)) |v| return v;
+                if (sugerirNombre(env, nombre)) |m|
+                    return self.fallar("variable no definida: {s}; ¿quisiste decir '{s}'?", .{ nombre, m });
                 return self.fallar("variable no definida: {s}", .{nombre});
             },
             .unaria => |u| return self.evalUnaria(u, env),
@@ -1184,3 +1187,19 @@ pub const Interprete = struct {
         }
     }
 };
+
+/// Closest visible name to `nombre` along the scope chain (including the fields of
+/// `yo` inside methods), for «¿quisiste decir…?».
+fn sugerirNombre(env: *Entorno, nombre: []const u8) ?[]const u8 {
+    var s = diagnostico.Sugeridor{ .objetivo = nombre };
+    var actual: ?*Entorno = env;
+    while (actual) |e| : (actual = e.padre) {
+        var it = e.mapa.keyIterator();
+        while (it.next()) |k| s.considerar(k.*);
+        if (e.self_inst) |inst| {
+            var campos = inst.campos.keyIterator();
+            while (campos.next()) |k| s.considerar(k.*);
+        }
+    }
+    return s.mejor;
+}

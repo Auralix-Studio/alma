@@ -12,6 +12,8 @@ importar matematicas
 imprimir(matematicas.raiz(2.0))   // 1.4142135623730951
 ```
 
+Si el nombre no es un módulo estándar, `importar` falla en ejecución: `no existe el módulo 'x' (estándar: matematicas, cadena, sistema, json, red, bd)`.
+
 ## Funciones globales (siempre disponibles, sin importar)
 `imprimir`, `texto(v)` (a texto), `longitud(x)`, `rango(n)`/`rango(a,b)`, `agregar(lista, v)`,
 `claves(dicc)`, `tiene(dicc, clave)`, `error(mensaje)`.
@@ -69,7 +71,7 @@ sustitutos, convertidos a UTF-8); otro escape es `JSON inválido`. Un número si
 punto ni exponente se lee como entero si cabe en i64 (`-0` se lee como decimal
 para conservar su signo). `serializar` escapa los bytes de control como `\u00XX`,
 escribe los decimales con el formato canónico de
-[la propuesta numérica](../propuestas/PROPUESTA-NUMEROS.md) y rechaza `nan`/`inf`.
+[la propuesta numérica](../propuestas/PROPUESTA-NUMEROS.md), por ejemplo `1.0` y `-0.0`, y rechaza `nan`/`inf`.
 
 ## `red` (cliente HTTP/HTTPS)
 | Miembro | Descripción |
@@ -141,6 +143,11 @@ fin
 ## Representación de módulos
 Un módulo importado es un valor de tipo *módulo*: un espacio de nombres con sus miembros
 (funciones y constantes). `matematicas.raiz` resuelve el miembro `raiz`; llamarlo lo ejecuta.
+
+## Presupuesto de ejecución
+`alma ejecutar` acepta `--limite-pasos=N` y `--limite-memoria=BYTES`; sin ellos no hay tope. Al superarlo, el programa termina con error: `se superó el límite de N pasos; ¿hay un bucle infinito?` o `se superó el límite de memoria de N KB`. `intentar` no puede atrapar ese error.
+
+El motor embebible (`compilador/src/motor.zig`, que compila a `alma.wasm` y `libalma`) siempre usa tope: 5 000 000 pasos y 64 MB por defecto. En él no existen los módulos `sistema`, `red` ni `bd`: usarlos da `el módulo 'x' no está disponible en este entorno`.
 
 ## Diferido
 `tiempo`/`fecha`, argumentos de línea de comandos, variables de entorno, y más operaciones

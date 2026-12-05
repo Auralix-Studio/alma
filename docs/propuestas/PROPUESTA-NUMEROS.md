@@ -2,6 +2,8 @@
 
 Fecha: 2026-10-03. **Estado:** implementada en el intérprete, la IR y el runtime C (commit `5b0a5a5`; JSON en `693c173`) según el encargo que remite a este documento. El backend propio sigue rechazando decimales (ver [memoria nativa](PROPUESTA-MEMORIA-NATIVA.md) §3). La redacción original se conserva abajo como especificación.
 
+**Cambiado el 2026-12-05:** el decimal integral en notación fija lleva `.0` (`1.0`, `0.0`, `-0.0`, `100.0`, `100000000000000000000.0`), como en Python, Java y Kotlin; la notación científica no cambia (`1e21`, `1e-7`). Afecta a `imprimir`, `texto()`, concatenación y JSON. Lo que abajo dice que un decimal integral puede imprimirse sin `.0` (p. ej. `10000000.0` → `10000000`) queda superado; el resto de la propuesta sigue vigente.
+
 ## Formato decimal
 
 Conservar `decimal` como binary64. Para cada valor finito distinto de cero,

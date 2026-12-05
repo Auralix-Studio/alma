@@ -7,6 +7,7 @@
 //! No mezcla los espacios de nombres ni modifica los identificadores del AST.
 
 const std = @import("std");
+const diagnostico = @import("diagnostico.zig");
 const lexer = @import("lexico/lexer.zig");
 const parser = @import("sintaxis/parser.zig");
 const ast = @import("sintaxis/ast.zig");
@@ -31,7 +32,17 @@ pub const Programa = struct {
     arena: std.heap.ArenaAllocator,
     gpa: std.mem.Allocator,
     fuentes: std.ArrayListUnmanaged([]u8) = .empty,
+    /// Path of each entry in `fuentes` (same index), to show source excerpts in errors.
+    rutas_fuentes: std.ArrayListUnmanaged([]const u8) = .empty,
     parsers: std.ArrayListUnmanaged(*parser.Parser) = .empty,
+
+    /// Source text of a loaded file, by the path stored in `ast.Pos.archivo`.
+    pub fn fuenteDe(self: *const Programa, archivo: []const u8) ?[]const u8 {
+        for (self.rutas_fuentes.items, 0..) |r, i| {
+            if (std.mem.eql(u8, r, archivo)) return self.fuentes.items[i];
+        }
+        return null;
+    }
 
     pub fn deinit(self: *Programa) void {
         self.arena.deinit();
@@ -69,6 +80,9 @@ const Cargador = struct {
             self.gpa.free(fuente);
             return err;
         };
+        // Kept in the program arena, index-aligned with `fuentes`.
+        const arena = self.prog.arena.allocator();
+        try self.prog.rutas_fuentes.append(arena, try arena.dupe(u8, ruta));
 
         const tokens = try lexer.tokenizar(self.gpa, fuente);
         defer self.gpa.free(tokens); // el AST referencia la fuente, no los tokens
@@ -82,7 +96,10 @@ const Cargador = struct {
         };
 
         const stmts = p.parsePrograma() catch {
-            if (p.diag) |d| std.debug.print("{s}:{d}:{d}: error de sintaxis: {s}\n", .{ ruta, d.linea, d.columna, d.mensaje });
+            if (p.diag) |d| {
+                std.debug.print("{s}:{d}:{d}: error de sintaxis: {s}\n", .{ ruta, d.linea, d.columna, d.mensaje });
+                imprimirFragmento(fuente, d.linea, d.columna);
+            }
             return error.ErrorCarga;
         };
         const archivo = try p.arena.allocator().dupe(u8, ruta);
@@ -235,4 +252,12 @@ fn validarImportaciones(s: ast.Stmt, superior: bool) Err!void {
         },
         else => {},
     }
+}
+
+/// Prints the line of `fuente` with a caret under the column (stderr), best effort.
+pub fn imprimirFragmento(fuente: []const u8, linea: usize, columna: usize) void {
+    var buf: [1024]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buf);
+    diagnostico.escribirFragmento(&w, fuente, linea, columna) catch return;
+    std.debug.print("{s}", .{w.buffered()});
 }

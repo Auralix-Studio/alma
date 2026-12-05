@@ -172,7 +172,11 @@ fn cmdEjecutar(io: std.Io, gpa: std.mem.Allocator, ruta: []const u8, topes: Tope
     var salida_io = io;
     interp.destino_salida = .{ .contexto = &salida_io, .escribir = enviarSalida };
     interp.ejecutarModulos(&prog) catch |err| {
-        if (interp.diag) |d| std.debug.print("{s}:{d}:{d}: error de ejecución: {s}\n", .{ interp.diag_pos.archivo orelse ruta, interp.diag_pos.linea, interp.diag_pos.columna, d });
+        if (interp.diag) |d| {
+            const archivo = interp.diag_pos.archivo orelse ruta;
+            std.debug.print("{s}:{d}:{d}: error de ejecución: {s}\n", .{ archivo, interp.diag_pos.linea, interp.diag_pos.columna, d });
+            if (prog.fuenteDe(archivo)) |f| modulos.imprimirFragmento(f, interp.diag_pos.linea, interp.diag_pos.columna);
+        }
         return err;
     };
 }
@@ -405,7 +409,9 @@ fn validarPrograma(gpa: std.mem.Allocator, ruta: []const u8, prog: *const modulo
         return;
     }
     for (diags) |d| {
-        std.debug.print("{s}:{d}:{d}: {s}\n", .{ d.pos.archivo orelse ruta, d.pos.linea, d.pos.columna, d.mensaje });
+        const archivo = d.pos.archivo orelse ruta;
+        std.debug.print("{s}:{d}:{d}: {s}\n", .{ archivo, d.pos.linea, d.pos.columna, d.mensaje });
+        if (prog.fuenteDe(archivo)) |f| modulos.imprimirFragmento(f, d.pos.linea, d.pos.columna);
     }
     std.debug.print("{d} problema(s) encontrado(s) en {s}.\n", .{ diags.len, ruta });
     return error.AnalisisFallido;

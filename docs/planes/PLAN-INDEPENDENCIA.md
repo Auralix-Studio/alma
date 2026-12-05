@@ -62,8 +62,8 @@ Actualizado 2026-10-03. El intérprete libera memoria con un GC de marcado y bar
 (ya no retiene todo en una arena). El runtime C libera textos dinámicos con conteo
 de referencias, pero no compila objetos ni colecciones. El formato decimal, las
 comparaciones mixtas, el mínimo i64 y los escapes ya coinciden entre intérprete y C
-(pruebas diferenciales). Siguen abiertas: igualdad de referencias, orden de
-evaluación en asignaciones indexadas, escapes desconocidos, timeout de red y todo
+(pruebas diferenciales). Resueltas el 2026-12-05: igualdad de referencias, orden de
+evaluación en asignaciones indexadas y escapes desconocidos. Siguen abiertas: timeout de red y todo
 el lenguaje no escalar en el backend propio. Async es síncrono. Estas limitaciones
 impiden presentar la versión actual como estable.
 
