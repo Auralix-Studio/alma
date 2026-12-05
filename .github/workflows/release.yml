@@ -67,6 +67,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/zig"
           tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+          # Zig 0.16 fails to fetch .zip dependencies (SQLite) with "failed to create
+          # temporary zip file: FileNotFound" unless <global cache>/tmp already exists.
+          mkdir -p "$RUNNER_TEMP/zig-cache/tmp"
+          echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-cache" >> "$GITHUB_ENV"
 
       - name: Comprobar que la etiqueta coincide con la versión de alma
         shell: bash
@@ -93,6 +97,7 @@ jobs:
           compilar() { # destino, binario, nombre publicado
             for i in 1 2; do
               rm -rf .zig-cache zig-global
+              mkdir -p zig-global/tmp
               ZIG_GLOBAL_CACHE_DIR="$PWD/zig-global" zig build -Dtarget="$1" -Doptimize=ReleaseSafe --prefix "salida-$i"
             done
             cmp "salida-1/bin/$2" "salida-2/bin/$2"

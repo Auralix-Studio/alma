@@ -56,6 +56,10 @@ jobs:
               mv "$destino-tmp"/*/* "$destino"/ ;;
           esac
           echo "$destino" >> "$GITHUB_PATH"
+          # Zig 0.16 fails to fetch .zip dependencies (SQLite) with "failed to create
+          # temporary zip file: FileNotFound" unless <global cache>/tmp already exists.
+          mkdir -p "$RUNNER_TEMP/zig-cache/tmp"
+          echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-cache" >> "$GITHUB_ENV"
 
       - name: Comprobar versión de Zig
         shell: bash
