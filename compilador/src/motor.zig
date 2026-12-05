@@ -9,9 +9,16 @@ const interprete = @import("ejecucion/interprete.zig");
 const errores = @import("errores.zig");
 const analizador = @import("semantica/analizador.zig");
 
-// No libc in either target: Android gets the multi-threaded allocator because
-// Flutter calls in from a background isolate.
-const gpa: std.mem.Allocator = if (builtin.cpu.arch.isWasm()) std.heap.wasm_allocator else std.heap.smp_allocator;
+// No libc in any target. The Android .so is single-threaded: it links no libc, so it
+// cannot use thread-locals (`__tls_get_addr` is unresolved at dlopen) and smp_allocator
+// needs them. Hosts must serialize calls (the Flutter app queues runs).
+var asignador_unico: std.heap.DebugAllocator(.{ .safety = false, .thread_safe = false }) = .init;
+const gpa: std.mem.Allocator = if (builtin.cpu.arch.isWasm())
+    std.heap.wasm_allocator
+else if (builtin.single_threaded)
+    asignador_unico.allocator()
+else
+    std.heap.smp_allocator;
 
 /// Hosts write the source here before calling `alma_ejecutar`.
 export fn alma_reservar(len: usize) ?[*]u8 {

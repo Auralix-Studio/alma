@@ -156,6 +156,9 @@ pub fn build(b: *std.Build) void {
                 .root_source_file = b.path("src/motor.zig"),
                 .target = b.resolveTargetQuery(a.query),
                 .optimize = motor_optimize,
+                // Without libc the .so cannot resolve `__tls_get_addr`, so it must not use
+                // thread-locals; hosts call the engine one run at a time.
+                .single_threaded = true,
             }),
         });
         lib.link_z_max_page_size = 16384; // Android 15+: páginas de 16 KB
