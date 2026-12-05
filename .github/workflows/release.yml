@@ -98,7 +98,7 @@ jobs:
             for i in 1 2; do
               rm -rf .zig-cache zig-global
               mkdir -p zig-global/tmp
-              ZIG_GLOBAL_CACHE_DIR="$PWD/zig-global" zig build -Dtarget="$1" -Doptimize=ReleaseSafe --prefix "salida-$i"
+              ZIG_GLOBAL_CACHE_DIR="$PWD/zig-global" zig build -Dtarget="$1" -Doptimize=ReleaseSafe -Dstrip=true --prefix "salida-$i"
             done
             cmp "salida-1/bin/$2" "salida-2/bin/$2"
             cp "salida-1/bin/$2" "../dist/$3"
