@@ -56,6 +56,10 @@ jobs:
               mv "$destino-tmp"/*/* "$destino"/ ;;
           esac
           echo "$destino" >> "$GITHUB_PATH"
+          # Zig 0.16 fails to fetch .zip dependencies (SQLite) with "failed to create
+          # temporary zip file: FileNotFound" unless <global cache>/tmp already exists.
+          mkdir -p "$RUNNER_TEMP/zig-cache/tmp"
+          echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-cache" >> "$GITHUB_ENV"
 
       - name: Comprobar versión de Zig
         shell: bash
@@ -76,6 +80,16 @@ jobs:
       # Intérprete vs backend C en ambos sistemas; también backend propio en Windows.
       - name: Pruebas diferenciales
         run: zig build diferencial
+        working-directory: ./compilador
+
+      - name: Pruebas de ejemplos
+        run: zig build ejemplos
+        working-directory: ./compilador
+
+      # WebAssembly y bibliotecas Android (.so de 16 KB) del motor embebible.
+      - name: Compilar motor (wasm + Android)
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: zig build motor
         working-directory: ./compilador
 
       # Las imágenes ARM64 de GitHub no garantizan PowerShell.

@@ -3,7 +3,12 @@
     .version = "0.1.0",
     .fingerprint = 0x66cff43698f4e690,
     .minimum_zig_version = "0.16.0",
-    .dependencies = .{},
+    .dependencies = .{
+        .sqlite = .{
+            .url = "https://sqlite.org/2026/sqlite-amalgamation-3540100.zip",
+            .hash = "N-V-__8AAETTsABEodUZZFAyfdAm9hEyqBXuLw9pRSO0vFh9",
+        },
+    },
     .paths = .{
         "build.zig",
         "build.zig.zon",

@@ -22,6 +22,17 @@ const limites = @import("../limites.zig");
 const modulos = @import("../modulos.zig");
 const MemoriaGc = @import("memoria_gc.zig").Memoria;
 const numeros = @import("../numeros.zig");
+/// SQLite embebido (amalgamación compilada en build.zig) para el módulo `bd`.
+// The embedded engine (alma.wasm, libalma) builds without libc and runs learner code
+// sandboxed, so `sistema`, `red` and `bd` (SQLite) only exist in the CLI. Lazy
+// analysis keeps their native functions out of the embedded build.
+const con_so = @import("builtin").link_libc;
+const sqlite = if (con_so) @cImport(@cInclude("sqlite3.h")) else struct {
+    pub const sqlite3 = opaque {};
+    pub fn sqlite3_close_v2(_: *sqlite3) c_int {
+        return 0;
+    }
+};
 
 const Expr = ast.Expr;
 const Stmt = ast.Stmt;
@@ -250,6 +261,9 @@ pub const Interprete = struct {
     /// Topes de lectura configurables (CLI: --limite-lectura, --limite-red).
     limite_archivo: usize = limites.archivo_datos,
     limite_red: usize = limites.red_respuesta,
+    /// Conexiones abiertas con `bd.abrir`. El identificador que ve Alma es índice + 1;
+    /// una conexión cerrada deja su lugar en null para que el id no se reutilice.
+    conexiones: std.ArrayListUnmanaged(?*sqlite.sqlite3) = .empty,
 
     pub fn init(child: std.mem.Allocator) !Interprete {
         const memoria = try child.create(MemoriaGc);
@@ -270,6 +284,10 @@ pub const Interprete = struct {
     }
 
     pub fn deinit(self: *Interprete) void {
+        for (self.conexiones.items) |conexion| {
+            if (conexion) |db| _ = sqlite.sqlite3_close_v2(db);
+        }
+        self.conexiones.deinit(self.meta);
         var it = self.gc_objetos.iterator();
         while (it.next()) |entry| {
             self.liberarObjeto(entry.value_ptr.datos);
@@ -497,15 +515,22 @@ pub const Interprete = struct {
         if (imp.desde != null) return; // los módulos de usuario los enlaza el empaquetador
         if (try self.cargarModuloEstandar(imp.que)) |modv| {
             try self.global.definir(self.allocator, imp.que, modv);
+        } else if (!con_so and esModuloDelSistema(imp.que)) {
+            return self.fallar("el módulo '{s}' no está disponible en este entorno", .{imp.que});
         }
+    }
+
+    fn esModuloDelSistema(nombre: []const u8) bool {
+        return std.mem.eql(u8, nombre, "sistema") or std.mem.eql(u8, nombre, "red") or std.mem.eql(u8, nombre, "bd");
     }
 
     fn cargarModuloEstandar(self: *Interprete, nombre: []const u8) ErrorEjec!?Valor {
         if (std.mem.eql(u8, nombre, "matematicas")) return .{ .modulo = try self.moduloMatematicas() };
         if (std.mem.eql(u8, nombre, "cadena")) return .{ .modulo = try self.moduloCadena() };
-        if (std.mem.eql(u8, nombre, "sistema")) return .{ .modulo = try self.moduloSistema() };
+        if (con_so and std.mem.eql(u8, nombre, "sistema")) return .{ .modulo = try self.moduloSistema() };
         if (std.mem.eql(u8, nombre, "json")) return .{ .modulo = try self.moduloJson() };
-        if (std.mem.eql(u8, nombre, "red")) return .{ .modulo = try self.moduloRed() };
+        if (con_so and std.mem.eql(u8, nombre, "red")) return .{ .modulo = try self.moduloRed() };
+        if (con_so and std.mem.eql(u8, nombre, "bd")) return .{ .modulo = try self.moduloBd() };
         return null;
     }
 
@@ -571,6 +596,16 @@ pub const Interprete = struct {
         try self.miembro(m, "obtener", .{ .nativa = &redObtener });
         try self.miembro(m, "publicar", .{ .nativa = &redPublicar });
         try self.miembro(m, "codificar_url", .{ .nativa = &redCodificarUrl });
+        return m;
+    }
+
+    fn moduloBd(self: *Interprete) ErrorEjec!*Modulo {
+        const m = try self.nuevoModulo("bd");
+        try self.miembro(m, "abrir", .{ .nativa = &bdAbrir });
+        try self.miembro(m, "cerrar", .{ .nativa = &bdCerrar });
+        try self.miembro(m, "ejecutar", .{ .nativa = &bdEjecutar });
+        try self.miembro(m, "consultar", .{ .nativa = &bdConsultar });
+        try self.miembro(m, "ultimo_id", .{ .nativa = &bdUltimoId });
         return m;
     }
 
@@ -1938,6 +1973,183 @@ fn redCodificarUrl(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
     return .{ .texto = try interp.copiarTexto(out.items) };
 }
 
+// — Librería estándar: bd (SQLite embebido) —
+//
+// Una conexión es un entero opaco devuelto por `bd.abrir`. Cada llamada prepara las
+// sentencias con sqlite3_prepare_v2, vincula los parámetros (nunca concatena texto en
+// el SQL) y convierte cada fila en un diccionario columna → valor.
+
+/// SQLITE_STATIC (puntero nulo): SQLite no copia el texto vinculado. Es seguro porque el
+/// texto pertenece a los argumentos de la llamada nativa, que siguen vivos (el GC no
+/// corre dentro de una nativa) hasta que `correrSql` finaliza la sentencia. Además evita
+/// SQLITE_TRANSIENT (-1), una dirección no alineada que Zig rechaza en aarch64.
+const sqlite_estatico: sqlite.sqlite3_destructor_type = null;
+
+fn conexionDe(interp: *Interprete, v: Valor) ErrorEjec!*sqlite.sqlite3 {
+    const id = switch (v) {
+        .entero => |n| n,
+        else => return interp.fallar("bd: se esperaba una conexión (el resultado de bd.abrir)", .{}),
+    };
+    if (id < 1 or id > interp.conexiones.items.len) return interp.fallar("bd: conexión inválida: {d}", .{id});
+    return interp.conexiones.items[@intCast(id - 1)] orelse interp.fallar("bd: la conexión {d} está cerrada", .{id});
+}
+
+fn errorBd(interp: *Interprete, db: *sqlite.sqlite3, contexto: []const u8) ErrorEjec {
+    return interp.fallar("bd: {s}: {s}", .{ contexto, std.mem.span(sqlite.sqlite3_errmsg(db)) });
+}
+
+fn bdAbrir(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
+    if (args.len != 1) return interp.fallar("abrir espera (ruta)", .{});
+    const ruta = try interp.comoTexto(args[0], "ruta");
+    const en_memoria = std.mem.eql(u8, ruta, ":memoria:") or std.mem.eql(u8, ruta, ":memory:");
+    if (!en_memoria) _ = try ioDe(interp); // un archivo requiere el mismo permiso de E/S que `sistema`
+    const ruta_c = try interp.meta.dupeZ(u8, if (en_memoria) ":memory:" else ruta);
+    defer interp.meta.free(ruta_c);
+    try interp.conexiones.ensureUnusedCapacity(interp.meta, 1);
+    var db: ?*sqlite.sqlite3 = null;
+    const rc = sqlite.sqlite3_open_v2(ruta_c.ptr, &db, sqlite.SQLITE_OPEN_READWRITE | sqlite.SQLITE_OPEN_CREATE, null);
+    if (rc != sqlite.SQLITE_OK) {
+        defer _ = sqlite.sqlite3_close_v2(db);
+        const motivo: []const u8 = if (db) |d| std.mem.span(sqlite.sqlite3_errmsg(d)) else "sin memoria";
+        return interp.fallar("bd: no se pudo abrir '{s}': {s}", .{ ruta, motivo });
+    }
+    interp.conexiones.appendAssumeCapacity(db);
+    return .{ .entero = @intCast(interp.conexiones.items.len) };
+}
+
+fn bdCerrar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
+    if (args.len != 1) return interp.fallar("cerrar espera (conexion)", .{});
+    const db = try conexionDe(interp, args[0]);
+    if (sqlite.sqlite3_close_v2(db) != sqlite.SQLITE_OK) return errorBd(interp, db, "no se pudo cerrar");
+    interp.conexiones.items[@intCast(args[0].entero - 1)] = null;
+    return .nulo;
+}
+
+fn bdEjecutar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
+    if (args.len < 2 or args.len > 3) return interp.fallar("ejecutar espera (conexion, sql) o (conexion, sql, parametros)", .{});
+    const db = try conexionDe(interp, args[0]);
+    const sql = try interp.comoTexto(args[1], "sql");
+    const antes = sqlite.sqlite3_total_changes64(db);
+    _ = try correrSql(interp, db, sql, if (args.len == 3) args[2] else null, null);
+    return .{ .entero = sqlite.sqlite3_total_changes64(db) - antes };
+}
+
+fn bdConsultar(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
+    if (args.len < 2 or args.len > 3) return interp.fallar("consultar espera (conexion, sql) o (conexion, sql, parametros)", .{});
+    const db = try conexionDe(interp, args[0]);
+    const sql = try interp.comoTexto(args[1], "sql");
+    const filas = try interp.nuevaLista();
+    const sentencias = try correrSql(interp, db, sql, if (args.len == 3) args[2] else null, filas);
+    if (sentencias != 1) return interp.fallar("bd: consultar admite exactamente una sentencia (recibió {d}); usa ejecutar para scripts", .{sentencias});
+    return .{ .lista = filas };
+}
+
+fn bdUltimoId(interp: *Interprete, args: []const Valor) ErrorEjec!Valor {
+    if (args.len != 1) return interp.fallar("ultimo_id espera (conexion)", .{});
+    return .{ .entero = sqlite.sqlite3_last_insert_rowid(try conexionDe(interp, args[0])) };
+}
+
+/// Prepara y ejecuta una a una las sentencias de `sql`. Los parámetros solo se admiten
+/// cuando hay una sola sentencia. Si `filas` no es null, agrega cada fila resultante.
+/// Devuelve cuántas sentencias se ejecutaron.
+fn correrSql(interp: *Interprete, db: *sqlite.sqlite3, sql: []const u8, parametros: ?Valor, filas: ?*Lista) ErrorEjec!usize {
+    if (sql.len > std.math.maxInt(c_int)) return interp.fallar("bd: la sentencia SQL es demasiado grande", .{});
+    var desplazamiento: usize = 0;
+    var sentencias: usize = 0;
+    while (desplazamiento < sql.len) {
+        var stmt: ?*sqlite.sqlite3_stmt = null;
+        var cola: [*c]const u8 = null;
+        const inicio = sql.ptr + desplazamiento;
+        const rc = sqlite.sqlite3_prepare_v2(db, inicio, @intCast(sql.len - desplazamiento), &stmt, &cola);
+        if (rc != sqlite.SQLITE_OK) return errorBd(interp, db, "error de SQL");
+        desplazamiento = if (cola == null) sql.len else @intFromPtr(cola) - @intFromPtr(sql.ptr);
+        const sentencia = stmt orelse continue; // solo espacios o comentarios
+        defer _ = sqlite.sqlite3_finalize(sentencia);
+        sentencias += 1;
+        if (parametros) |p| {
+            if (sentencias > 1) return interp.fallar("bd: los parámetros solo se admiten con una sola sentencia", .{});
+            try vincularParametros(interp, db, sentencia, p);
+        } else if (sqlite.sqlite3_bind_parameter_count(sentencia) > 0) {
+            return interp.fallar("bd: la sentencia tiene parámetros pero no se pasaron valores", .{});
+        }
+        while (true) {
+            const paso = sqlite.sqlite3_step(sentencia);
+            if (paso == sqlite.SQLITE_DONE) break;
+            if (paso != sqlite.SQLITE_ROW) return errorBd(interp, db, "error al ejecutar");
+            if (filas) |lista| try lista.append(interp.allocator, .{ .diccionario = try filaComoDiccionario(interp, sentencia) });
+        }
+    }
+    return sentencias;
+}
+
+fn vincularParametros(interp: *Interprete, db: *sqlite.sqlite3, sentencia: *sqlite.sqlite3_stmt, parametros: Valor) ErrorEjec!void {
+    const esperados: usize = @intCast(sqlite.sqlite3_bind_parameter_count(sentencia));
+    switch (parametros) {
+        .lista => |lista| {
+            if (lista.items.len != esperados)
+                return interp.fallar("bd: la sentencia espera {d} parámetros y recibió {d}", .{ esperados, lista.items.len });
+            for (lista.items, 1..) |v, indice| try vincularUno(interp, db, sentencia, @intCast(indice), v);
+        },
+        .diccionario => |dicc| {
+            if (dicc.count() != esperados)
+                return interp.fallar("bd: la sentencia espera {d} parámetros con nombre y recibió {d}", .{ esperados, dicc.count() });
+            for (dicc.keys(), dicc.values()) |clave, v| {
+                const indice = try indiceParametro(interp, sentencia, clave);
+                try vincularUno(interp, db, sentencia, indice, v);
+            }
+        },
+        else => return interp.fallar("bd: los parámetros deben ser una lista (?) o un diccionario (:nombre)", .{}),
+    }
+}
+
+/// Busca `:clave`, `@clave` o `$clave` en la sentencia (las tres formas de SQLite).
+fn indiceParametro(interp: *Interprete, sentencia: *sqlite.sqlite3_stmt, clave: []const u8) ErrorEjec!c_int {
+    for ([_]u8{ ':', '@', '$' }) |prefijo| {
+        const nombre = try std.fmt.allocPrintSentinel(interp.meta, "{c}{s}", .{ prefijo, clave }, 0);
+        defer interp.meta.free(nombre);
+        const indice = sqlite.sqlite3_bind_parameter_index(sentencia, nombre.ptr);
+        if (indice > 0) return indice;
+    }
+    return interp.fallar("bd: la sentencia no tiene el parámetro ':{s}'", .{clave});
+}
+
+fn vincularUno(interp: *Interprete, db: *sqlite.sqlite3, sentencia: *sqlite.sqlite3_stmt, indice: c_int, v: Valor) ErrorEjec!void {
+    const rc = switch (v) {
+        .nulo => sqlite.sqlite3_bind_null(sentencia, indice),
+        .entero => |n| sqlite.sqlite3_bind_int64(sentencia, indice, n),
+        .decimal => |d| sqlite.sqlite3_bind_double(sentencia, indice, d),
+        .logico => |b| sqlite.sqlite3_bind_int(sentencia, indice, @intFromBool(b)),
+        .texto => |t| sqlite.sqlite3_bind_text64(sentencia, indice, if (t.len == 0) "" else t.ptr, t.len, sqlite_estatico, sqlite.SQLITE_UTF8),
+        else => return interp.fallar("bd: no se puede guardar un valor de tipo {s}", .{@tagName(v)}),
+    };
+    if (rc != sqlite.SQLITE_OK) return errorBd(interp, db, "no se pudo vincular un parámetro");
+}
+
+/// Convierte la fila actual en {columna: valor}. INTEGER → entero, REAL → decimal,
+/// TEXT y BLOB → texto, NULL → nulo. Si dos columnas se llaman igual gana la última:
+/// en un JOIN conviene usar alias (AS).
+fn filaComoDiccionario(interp: *Interprete, sentencia: *sqlite.sqlite3_stmt) ErrorEjec!*Diccionario {
+    const fila = try interp.nuevoDiccionario();
+    const columnas: usize = @intCast(sqlite.sqlite3_column_count(sentencia));
+    for (0..columnas) |i| {
+        const col: c_int = @intCast(i);
+        const nombre = try interp.copiarTexto(std.mem.span(sqlite.sqlite3_column_name(sentencia, col)));
+        const valor: Valor = switch (sqlite.sqlite3_column_type(sentencia, col)) {
+            sqlite.SQLITE_INTEGER => .{ .entero = sqlite.sqlite3_column_int64(sentencia, col) },
+            sqlite.SQLITE_FLOAT => .{ .decimal = sqlite.sqlite3_column_double(sentencia, col) },
+            sqlite.SQLITE_NULL => .nulo,
+            else => blk: {
+                // Primero el puntero y después el tamaño, como pide la API de SQLite.
+                const ptr: ?[*]const u8 = @ptrCast(sqlite.sqlite3_column_blob(sentencia, col));
+                const bytes: usize = @intCast(sqlite.sqlite3_column_bytes(sentencia, col));
+                break :blk .{ .texto = if (ptr) |p| try interp.copiarTexto(p[0..bytes]) else "" };
+            },
+        };
+        try fila.put(interp.allocator, nombre, valor);
+    }
+    return fila;
+}
+
 // — Pruebas —
 
 test "JSON limita contenedores anidados y permite analizar despues del error" {
@@ -2778,4 +2990,91 @@ test "red: cabeceras con CR/LF, ':' o nombre vacio se rechazan sin abortar" {
     const hs = try cabecerasDe(&interp, .{ .diccionario = valido });
     defer interp.allocator.free(hs);
     try std.testing.expectEqualStrings("application/json", hs[0].value);
+}
+
+test "bd: tablas, claves foraneas, parametros, JOIN, GROUP BY y ORDER BY" {
+    try esperarSalida(
+        \\importar bd
+        \\funcion principal()
+        \\    con = bd.abrir(":memoria:")
+        \\    bd.ejecutar(con, "CREATE TABLE modo (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL UNIQUE); CREATE TABLE viaje (id INTEGER PRIMARY KEY, modo_id INTEGER NOT NULL REFERENCES modo(id), minutos REAL NOT NULL, lluvia INTEGER NOT NULL);")
+        \\    bd.ejecutar(con, "INSERT INTO modo (nombre) VALUES (?)", ["combi"])
+        \\    combi = bd.ultimo_id(con)
+        \\    bd.ejecutar(con, "INSERT INTO modo (nombre) VALUES (?)", ["taxi"])
+        \\    taxi = bd.ultimo_id(con)
+        \\    para fila en [[combi, 30.0, verdadero], [combi, 40.0, verdadero], [taxi, 20.0, verdadero], [taxi, 18.0, falso]]
+        \\        bd.ejecutar(con, "INSERT INTO viaje (modo_id, minutos, lluvia) VALUES (?, ?, ?)", fila)
+        \\    fin
+        \\    filas = bd.consultar(con, "SELECT m.nombre AS modo, COUNT(*) AS viajes, AVG(v.minutos) AS promedio FROM viaje v JOIN modo m ON m.id = v.modo_id WHERE v.lluvia = :lluvia GROUP BY m.nombre ORDER BY promedio DESC", {"lluvia": 1})
+        \\    para f en filas
+        \\        imprimir(f["modo"] + " " + texto(f["viajes"]) + " " + texto(f["promedio"]))
+        \\    fin
+        \\    imprimir(bd.ejecutar(con, "UPDATE viaje SET lluvia = 0 WHERE minutos > ?", [25]))
+        \\    bd.cerrar(con)
+        \\fin
+    , "combi 2 35\ntaxi 1 20\n2\n");
+}
+
+test "bd: errores de SQL, de clave foranea y de uso son capturables" {
+    try esperarSalida(
+        \\importar bd
+        \\funcion intentarSql(con, sql, parametros)
+        \\    intentar
+        \\        bd.ejecutar(con, sql, parametros)
+        \\        imprimir("sin error")
+        \\    capturar (e)
+        \\        imprimir(e.mensaje)
+        \\    fin
+        \\fin
+        \\funcion principal()
+        \\    con = bd.abrir(":memoria:")
+        \\    bd.ejecutar(con, "CREATE TABLE a (id INTEGER PRIMARY KEY); CREATE TABLE b (a_id INTEGER REFERENCES a(id));")
+        \\    intentarSql(con, "INSERT INTO b (a_id) VALUES (?)", [99])
+        \\    intentarSql(con, "SELEC 1", [])
+        \\    intentarSql(con, "INSERT INTO a (id) VALUES (?, ?)", [1])
+        \\    intentarSql(con, "INSERT INTO a (id) VALUES (?)", [[1]])
+        \\    bd.cerrar(con)
+        \\    intentar
+        \\        bd.consultar(con, "SELECT 1")
+        \\    capturar (e)
+        \\        imprimir(e.mensaje)
+        \\    fin
+        \\fin
+    ,
+        \\bd: error al ejecutar: FOREIGN KEY constraint failed
+        \\bd: error de SQL: near "SELEC": syntax error
+        \\bd: error de SQL: 2 values for 1 columns
+        \\bd: no se puede guardar un valor de tipo lista
+        \\bd: la conexión 1 está cerrada
+        \\
+    );
+}
+
+test "bd: nulo, texto vacio, decimales y una sola sentencia en consultar" {
+    try esperarSalida(
+        \\importar bd
+        \\funcion principal()
+        \\    con = bd.abrir(":memoria:")
+        \\    filas = bd.consultar(con, "SELECT NULL AS n, '' AS vacio, 2.5 AS d, 'ñandú' AS t")
+        \\    f = filas[0]
+        \\    imprimir(f["n"] == nulo)
+        \\    imprimir(longitud(f["vacio"]))
+        \\    imprimir(f["d"])
+        \\    imprimir(f["t"])
+        \\    imprimir(longitud(bd.consultar(con, "SELECT 1 WHERE 0")))
+        \\    intentar
+        \\        bd.consultar(con, "SELECT 1; SELECT 2")
+        \\    capturar (e)
+        \\        imprimir(e.mensaje)
+        \\    fin
+        \\fin
+    ,
+        \\verdadero
+        \\0
+        \\2.5
+        \\ñandú
+        \\0
+        \\bd: consultar admite exactamente una sentencia (recibió 2); usa ejecutar para scripts
+        \\
+    );
 }

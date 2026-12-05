@@ -1,0 +1,43 @@
+// Alma con una base de datos SQLite real (embebida en el binario `alma`).
+// Ejecutar con:  alma ejecutar ejemplos/biblioteca-estandar/bd.alma
+// Crea el archivo biblioteca.db en el directorio actual.
+importar bd
+
+funcion principal()
+    con = bd.abrir("biblioteca.db")
+
+    // Varias sentencias en una sola llamada: ideal para el esquema.
+    bd.ejecutar(con, "DROP TABLE IF EXISTS prestamo; DROP TABLE IF EXISTS libro; DROP TABLE IF EXISTS autor;")
+    bd.ejecutar(con, "CREATE TABLE autor (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL); CREATE TABLE libro (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, autor_id INTEGER NOT NULL REFERENCES autor(id), anio INTEGER); CREATE TABLE prestamo (id INTEGER PRIMARY KEY, libro_id INTEGER NOT NULL REFERENCES libro(id), dias INTEGER NOT NULL);")
+
+    // Parámetros con ? (lista): nunca se concatena texto dentro del SQL.
+    bd.ejecutar(con, "INSERT INTO autor (nombre) VALUES (?)", ["José María Arguedas"])
+    arguedas = bd.ultimo_id(con)
+    bd.ejecutar(con, "INSERT INTO autor (nombre) VALUES (?)", ["César Vallejo"])
+    vallejo = bd.ultimo_id(con)
+
+    // Una transacción hace que muchas inserciones sean rápidas.
+    bd.ejecutar(con, "BEGIN")
+    para libro en [["Los ríos profundos", arguedas, 1958], ["Yawar fiesta", arguedas, 1941], ["Los heraldos negros", vallejo, 1919]]
+        bd.ejecutar(con, "INSERT INTO libro (titulo, autor_id, anio) VALUES (?, ?, ?)", libro)
+    fin
+    para prestamo en [[1, 7], [1, 14], [2, 3], [3, 10]]
+        bd.ejecutar(con, "INSERT INTO prestamo (libro_id, dias) VALUES (?, ?)", prestamo)
+    fin
+    bd.ejecutar(con, "COMMIT")
+
+    // Parámetros con nombre (diccionario) y una consulta con JOIN, GROUP BY y ORDER BY.
+    filas = bd.consultar(con, "SELECT a.nombre AS autor, COUNT(p.id) AS prestamos, SUM(p.dias) AS dias FROM autor a JOIN libro l ON l.autor_id = a.id LEFT JOIN prestamo p ON p.libro_id = l.id WHERE l.anio >= :desde GROUP BY a.id ORDER BY prestamos DESC", {"desde": 1900})
+    para f en filas
+        imprimir(f["autor"] + ": " + texto(f["prestamos"]) + " préstamos, " + texto(f["dias"]) + " días")
+    fin
+
+    // Los errores de SQL y de integridad se capturan como cualquier error de Alma.
+    intentar
+        bd.ejecutar(con, "INSERT INTO libro (titulo, autor_id) VALUES (?, ?)", ["Sin autor", 999])
+    capturar (e)
+        imprimir("Rechazado: " + e.mensaje)
+    fin
+
+    bd.cerrar(con)
+fin

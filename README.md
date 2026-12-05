@@ -27,7 +27,7 @@ funcion principal()
     a = Vector3D(1.0, 2.0, 3.0)
     b = a            // 'estructura' se COPIA (valor)
     b.x = 99.0
-    imprimir(a.x)    // 1.0  — 'a' no cambió
+    imprimir(a.x)    // 1  — 'a' no cambió
 
     c = Contador(0)
     c.incrementar()
@@ -45,7 +45,8 @@ fin
 escrito en Alma. Zig sigue siendo la herramienta de construcción inicial.
 `alma compilar archivo.alma --backend=propio` ya genera ejecutables Windows x64
 sin compilador externo para un subconjunto experimental. El backend C, predeterminado,
-requiere `zig cc`. Véase el [plan de independencia](docs/planes/PLAN-INDEPENDENCIA.md).
+requiere `zig cc`. Véase el [plan de independencia](docs/planes/PLAN-INDEPENDENCIA.md) y el
+[plan maestro](docs/planes/PLAN-MAESTRO.md), que fija el estado vigente y el orden de trabajo.
 
 ---
 
@@ -103,7 +104,7 @@ zig build diferencial           # intérprete vs backends nativos
 | **Objetos** | `estructura` (valor) y `modelo` (referencia), construcción, campos, **métodos** con self implícito y `yo` |
 | **Errores** | `intentar` / `capturar (e)` / `lanzar error("…")`, con `e.mensaje` |
 | **Concurrencia** | `asincrona` / `esperar` / `hilo` (semántica cooperativa en el intérprete) |
-| **Librería estándar** | `matematicas`, `cadena`, `sistema` (archivos), `json`, `red` (HTTP/HTTPS) — con `importar` real |
+| **Librería estándar** | `matematicas`, `cadena`, `sistema` (archivos), `json`, `red` (HTTP/HTTPS), `bd` (SQLite embebido) — con `importar` real |
 | **Módulos** | Programas multi-archivo con `importar SIMBOLO desde "ruta"` |
 | **Paquetes** | Manifiesto `alma.paquete` + `alma paquete validar` |
 | **Análisis** | `alma analizar` detecta errores antes de ejecutar: nombres, aridad, contexto, constantes, y **chequeo de tipos gradual** |
@@ -194,6 +195,7 @@ Para instalar el binario `alma` en tu sistema, mirá [`distribucion/`](distribuc
 | [`proyecto-modular/`](ejemplos/proyecto-modular) | Programa en varios archivos (`importar … desde`) |
 | [`stdlib.alma`](ejemplos/biblioteca-estandar/stdlib.alma) | Librería estándar: `matematicas`, `cadena`, `sistema`, `json` |
 | [`red.alma`](ejemplos/biblioteca-estandar/red.alma) | Llamar a una API JSON real por HTTPS (`red` + `json`) |
+| [`bd.alma`](ejemplos/biblioteca-estandar/bd.alma) | Base de datos SQLite: tablas, claves foráneas, parámetros, `JOIN` y `GROUP BY` (`bd`) |
 | [`descargador-tiktok/`](ejemplos/aplicaciones/descargador-tiktok) | Aplicación completa: `red`, `json`, diccionarios y errores |
 
 ## Documentación
@@ -203,6 +205,11 @@ Para instalar el binario `alma` en tu sistema, mirá [`distribucion/`](distribuc
 - [Gramática (EBNF)](docs/especificacion/02-gramatica.md)
 - [Índice de toda la documentación](docs/README.md)
 - [El compilador por dentro](compilador/README.md)
+
+## Sitio web
+
+El sitio de Alma se mudó a un repositorio propio, **alma-web**, separado de este
+lenguaje. Pronto tendrá enlace público desde aquí.
 
 ---
 

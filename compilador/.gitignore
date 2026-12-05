@@ -1,3 +1,5 @@
 # Artefactos de Zig
 .zig-cache/
 zig-out/
+# Paquetes descargados por Zig (zig fetch), p. ej. SQLite
+zig-pkg/

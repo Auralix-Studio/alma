@@ -1,0 +1,8 @@
+Suma de la lista:
+15
+Punto a (valor, intacto):
+Punto(x=1, y=1)
+Punto b (copia modificada):
+Punto(x=99, y=1)
+Contador c1 (referencia compartida):
+10

@@ -31,6 +31,7 @@
 | [Red, TLS y timeouts](propuestas/PROPUESTA-RED-TLS.md) | **Pendiente de decisión** |
 
 ## Planes
+- [Plan maestro: lenguaje, web y app (vigente)](planes/PLAN-MAESTRO.md)
 - [Camino a un compilador independiente](planes/PLAN-INDEPENDENCIA.md)
 - [Hoja de ruta](planes/HOJA-DE-RUTA.md)
 - [Autohospedaje](planes/AUTOHOSPEDAJE.md)
@@ -40,4 +41,4 @@
 ## Informes
 - [Auditoría 2026-10-03](informes/AUDITORIA.md)
 - [Verificación del endurecimiento](informes/INFORME-ENDURECIMIENTO.md)
-- [Estado del proyecto (histórico, julio 2026)](informes/ESTADO-DEL-PROYECTO.md)
+- [Estado del proyecto (archivado, julio 2026)](informes/archivo/ESTADO-DEL-PROYECTO-2026-07.md)

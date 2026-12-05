@@ -3,3 +3,5 @@
 compilador/pruebas/diferenciales/casos/*.salida -text
 # Scripts POSIX con LF también en Windows.
 *.sh text eol=lf
+# Expected example output is compared byte for byte too.
+ejemplos/**/*.salida -text
