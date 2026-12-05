@@ -7,6 +7,7 @@ test {
     _ = @import("sintaxis/ast.zig");
     _ = @import("sintaxis/parser.zig");
     _ = @import("ejecucion/interprete.zig");
+    _ = @import("ejecucion/pruebas_interprete.zig");
     _ = @import("semantica/analizador.zig");
     _ = @import("paquete.zig");
     _ = @import("numeros.zig");
