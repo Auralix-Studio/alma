@@ -109,6 +109,18 @@ jobs:
           compilar aarch64-linux-musl alma alma-linux-arm64
           chmod +x ../dist/alma-linux-x64 ../dist/alma-linux-arm64
 
+      # Embeddable engine for the website playground and the learning app: the
+      # same interpreter, without libc, sistema, red or bd.
+      - name: Compilar el motor (wasm y Android)
+        shell: bash
+        working-directory: ./compilador
+        run: |
+          set -euo pipefail
+          zig build motor --prefix motor-salida
+          cp motor-salida/alma.wasm ../dist/alma-motor.wasm
+          (cd motor-salida && zip -qr ../../dist/alma-motor-android.zip android)
+          rm -rf motor-salida
+
       - name: Sumas SHA-256 e instaladores
         shell: bash
         run: |

@@ -145,14 +145,16 @@ Mejoras de tipos (listas tipadas, enum, coincidir) y backends D2a→D2g: despué
 
 | Tarea | Estado |
 |---|---|
-| Fase 0 completa (motor, ejemplos en CI, web en `Auralix-Studio/alma-web`, higiene) | Hecho, en `main` (PR #5) |
-| F1.1 intérprete partido: `valores.zig`, `stdlib/*`, `pruebas_interprete.zig` | Hecho en `beta` (143 funciones idénticas, sin cambio de comportamiento) |
-| F1.4 presupuesto de pasos y memoria (`LimiteExcedido`, no atrapable) | Hecho en `beta` |
-| F1.3 decisiones I11, I14, N7 + `importar` inexistente + formato `.0` | Hecho en `beta` (cambio incompatible: publicar como v0.2.0) |
-| F1.2 diagnósticos: fragmento con `^` y «¿quisiste decir…?» | Hecho en `beta`; faltan códigos de error (`E0001…`) y posiciones por expresión en el analizador |
-| Pruebas `.ps1` portadas a `zig build pruebas-cli` (228 comprobaciones; ahora también en Linux) | Hecho en `beta` |
-| F1.5 `zig build motor` en CI | Hecho |
-| F1.6 fuzzing, timeout de red, semilla de `aleatorio` | Pendiente |
+| Fase 0 completa (motor, ejemplos en CI, web en `Auralix-Studio/alma-web`, higiene) | Hecho (PR #5) |
+| F1.1 intérprete partido: `valores.zig`, `stdlib/*`, `pruebas_interprete.zig` | Hecho (PR #6) |
+| F1.2 diagnósticos: fragmento con `^`, «¿quisiste decir…?», códigos E01xx–E05xx y `alma explicar` | Hecho; falta posición por expresión en el analizador |
+| F1.3 decisiones I11, I14, N7, `importar` inexistente, formato `.0` | Hecho (cambio incompatible → v0.2.0) |
+| F1.4 presupuesto de pasos y memoria (`LimiteExcedido`, no atrapable) | Hecho |
+| F1.5 `zig build motor` en CI; release publica `alma-motor.wasm` y `alma-motor-android.zip` | Hecho |
+| F1.6 fuzzing (`zig build fuzz`), plazo de red de 30 s (E0320), semilla de `aleatorio` | Hecho |
+| El motor pasa por el analizador antes de ejecutar (igual que la CLI) | Hecho |
+| F2 web multipágina con el motor wasm en un Web Worker | Hecho, publicada en `alma-web` |
+| F3 app Flutter «Aprende Alma» (`pro.aurx.aprendealma`) | Siguiente |
 
 ## Resultado del spike del motor (2026-12-04)
 

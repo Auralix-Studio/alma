@@ -999,3 +999,40 @@ test "importar un modulo estandar inexistente es un error" {
     try std.testing.expectError(error.ErrorEjecucion, interp.ejecutar(programa));
     try std.testing.expect(std.mem.indexOf(u8, interp.diag.?, "no existe el módulo 'noexiste'") != null);
 }
+
+test "aleatorio con semilla fija repite la secuencia" {
+    const mat = @import("stdlib/matematicas.zig");
+    var secuencias: [2][4]f64 = undefined;
+    for (&secuencias) |*sec| {
+        var interp = try Interprete.init(std.testing.allocator);
+        defer interp.deinit();
+        interp.semilla_aleatoria = 12345;
+        for (sec) |*x| x.* = (try mat.matAleatorio(&interp, &.{})).decimal;
+    }
+    try std.testing.expectEqualSlices(f64, &secuencias[0], &secuencias[1]);
+}
+
+test "aleatorio sin semilla usa entropia y no falla" {
+    const mat = @import("stdlib/matematicas.zig");
+    var interp = try Interprete.init(std.testing.allocator);
+    defer interp.deinit();
+    const x = (try mat.matAleatorio(&interp, &.{})).decimal;
+    try std.testing.expect(x >= 0 and x < 1);
+}
+
+test "red: una peticion a un servidor mudo vence por plazo y no fuga" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    // The kernel completes the TCP handshake from the backlog, so the client connects
+    // and then blocks forever waiting for a response that never comes.
+    const dir = try std.Io.net.IpAddress.parseIp4("127.0.0.1", 0);
+    var servidor = try dir.listen(io, .{});
+    defer servidor.deinit(io);
+    const url = try std.fmt.allocPrint(std.testing.allocator, "http://127.0.0.1:{d}/", .{servidor.socket.address.getPort()});
+    defer std.testing.allocator.free(url);
+
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    try std.testing.expectError(error.Timeout, red.peticionConPlazo(&client, std.testing.allocator, url, .GET, null, &.{}, 1024, 300));
+}

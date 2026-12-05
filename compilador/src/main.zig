@@ -4,6 +4,7 @@
 //!   alma ejecutar <archivo.alma>   Compila al vuelo y ejecuta (intérprete).
 //!   alma tokens   <archivo.alma>   Muestra el flujo de tokens (herramienta de desarrollo).
 //!   alma ast      <archivo.alma>   Muestra el AST en S-expresión (herramienta de desarrollo).
+//!   alma explicar [E0101]          Explica un código de error (sin argumento, los lista).
 //!   alma version                   Muestra la versión.
 //! También implementados: nuevo, compilar, analizar y paquete.
 //! Pendientes: formatear, probar, doc, lsp.
@@ -24,9 +25,10 @@ const codegen_c = @import("codegen_c.zig");
 const codegen_pe = @import("codegen_pe.zig");
 const ir = @import("ir.zig");
 const limites = @import("limites.zig");
+const errores = @import("errores.zig");
 const builtin = @import("builtin");
 
-const VERSION = "0.1.1";
+const VERSION = "0.2.0";
 
 pub fn main(init: process.Init.Minimal) void {
     ejecutarCli(init) catch |err| {
@@ -77,6 +79,8 @@ fn ejecutarCli(init: process.Init.Minimal) !void {
     } else if (esIgual(comando, "analizar")) {
         const ruta = try requiereRuta(args, "analizar");
         try cmdAnalizar(io, gpa, ruta);
+    } else if (esIgual(comando, "explicar")) {
+        try cmdExplicar(io, gpa, args[2..]);
     } else if (esIgual(comando, "compilar")) {
         const opciones = OpcionesCompilar.parse(args[2..]) catch {
             std.debug.print("Uso: alma compilar <archivo.alma> [-o salida] [--backend=c|--backend=propio] [--conservar-c] [--sobrescribir]\n", .{});
@@ -174,7 +178,7 @@ fn cmdEjecutar(io: std.Io, gpa: std.mem.Allocator, ruta: []const u8, topes: Tope
     interp.ejecutarModulos(&prog) catch |err| {
         if (interp.diag) |d| {
             const archivo = interp.diag_pos.archivo orelse ruta;
-            std.debug.print("{s}:{d}:{d}: error de ejecución: {s}\n", .{ archivo, interp.diag_pos.linea, interp.diag_pos.columna, d });
+            std.debug.print("{s}:{d}:{d}: error de ejecución [{s}]: {s}\n", .{ archivo, interp.diag_pos.linea, interp.diag_pos.columna, interp.diag_codigo.texto(), d });
             if (prog.fuenteDe(archivo)) |f| modulos.imprimirFragmento(f, interp.diag_pos.linea, interp.diag_pos.columna);
         }
         return err;
@@ -209,7 +213,7 @@ fn cmdAst(io: std.Io, gpa: std.mem.Allocator, ruta: []const u8) !void {
     var p = parser.Parser.init(gpa, tokens);
     defer p.deinit();
     const programa = p.parsePrograma() catch |err| {
-        if (p.diag) |d| std.debug.print("{s}:{d}:{d}: error de sintaxis: {s}\n", .{ ruta, d.linea, d.columna, d.mensaje });
+        if (p.diag) |d| std.debug.print("{s}:{d}:{d}: error de sintaxis [{s}]: {s}\n", .{ ruta, d.linea, d.columna, d.codigo.texto(), d.mensaje });
         return err;
     };
 
@@ -410,11 +414,30 @@ fn validarPrograma(gpa: std.mem.Allocator, ruta: []const u8, prog: *const modulo
     }
     for (diags) |d| {
         const archivo = d.pos.archivo orelse ruta;
-        std.debug.print("{s}:{d}:{d}: {s}\n", .{ archivo, d.pos.linea, d.pos.columna, d.mensaje });
+        std.debug.print("{s}:{d}:{d}: error semántico [{s}]: {s}\n", .{ archivo, d.pos.linea, d.pos.columna, d.codigo.texto(), d.mensaje });
         if (prog.fuenteDe(archivo)) |f| modulos.imprimirFragmento(f, d.pos.linea, d.pos.columna);
     }
     std.debug.print("{d} problema(s) encontrado(s) en {s}.\n", .{ diags.len, ruta });
     return error.AnalisisFallido;
+}
+
+/// `alma explicar [E0101]`: prints code, title and hint; without argument, lists every code.
+fn cmdExplicar(io: std.Io, gpa: std.mem.Allocator, args: []const [:0]const u8) !void {
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    const w = &out.writer;
+    if (args.len == 0) {
+        try w.writeAll("Códigos de error de Alma (usa 'alma explicar CÓDIGO' para ver la pista):\n\n");
+        for (std.enums.values(errores.Codigo)) |c| try w.print("  {s}  {s}\n", .{ c.texto(), c.titulo() });
+    } else {
+        const c = errores.Codigo.desdeTexto(args[0]) orelse {
+            std.debug.print("Código desconocido: '{s}' (los códigos tienen la forma E0101; 'alma explicar' los lista)\n", .{args[0]});
+            return error.CodigoDesconocido;
+        };
+        try w.print("{s}: {s}\n\n{s}\n", .{ c.texto(), c.titulo(), c.pista() });
+        if (c.ejemplo().len > 0) try w.print("\nEjemplo:\n{s}", .{c.ejemplo()});
+    }
+    try escribir(io, out.written());
 }
 
 fn cmdNuevo(io: std.Io, gpa: std.mem.Allocator, nombre: []const u8) !void {
@@ -631,6 +654,7 @@ fn imprimirAyuda(io: std.Io) !void {
         \\  compilar <archivo.alma>   Compila a un binario nativo (subconjunto; requiere zig cc).
         \\    --backend=propio      Backend experimental Windows x64, sin compilador externo.
         \\  analizar <archivo.alma>   Revisa el código en busca de errores (linter).
+        \\  explicar [CÓDIGO]         Explica un código de error (ej. E0101); sin argumento los lista.
         \\  paquete  <validar|info>   Valida el manifiesto alma.paquete.
         \\  tokens   <archivo.alma>   Muestra el flujo de tokens (desarrollo).
         \\  ast      <archivo.alma>   Muestra el AST del programa (desarrollo).

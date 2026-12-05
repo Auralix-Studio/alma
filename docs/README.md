@@ -19,6 +19,7 @@
 5. [Librería estándar](especificacion/05-libreria-estandar.md)
 6. [Compilación nativa (backend C)](especificacion/06-compilacion-nativa.md)
 7. [IR y backend propio](especificacion/07-ir-y-backend-propio.md)
+8. [Códigos de error](especificacion/08-errores.md)
 
 ## Propuestas
 | Documento | Estado |

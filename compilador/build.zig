@@ -33,9 +33,30 @@ pub fn build(b: *std.Build) void {
         }),
     });
     agregarSqlite(b, tests.root_module);
+    // Iteraciones del mutador de pruebas_fuzz.zig; `zig build fuzz -Dfuzz-iter=N` las sube.
+    const fuzz_iter = b.option(u32, "fuzz-iter", "Iteraciones del mutador pseudoaleatorio de pruebas_fuzz.zig") orelse 300;
+    const opciones_fuzz = b.addOptions();
+    opciones_fuzz.addOption(u32, "iteraciones", fuzz_iter);
+    tests.root_module.addOptions("opciones_fuzz", opciones_fuzz);
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Corre las pruebas unitarias del compilador");
     test_step.dependOn(&run_tests.step);
+
+    // Fuzzing: solo pruebas_fuzz.zig. `zig build fuzz --fuzz` lanza el fuzzer guiado por
+    // cobertura de Zig (Linux/macOS; en Windows 0.16 el build runner responde "--fuzz not
+    // yet implemented for windows", ahí corre solo el corpus y el mutador pseudoaleatorio).
+    const fuzz_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/pruebas_fuzz.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
+    });
+    agregarSqlite(b, fuzz_tests.root_module);
+    fuzz_tests.root_module.addOptions("opciones_fuzz", opciones_fuzz);
+    const fuzz_step = b.step("fuzz", "Fuzzing de lexer/parser/analizador/intérprete (usa --fuzz en Linux/macOS)");
+    fuzz_step.dependOn(&b.addRunArtifact(fuzz_tests).step);
 
     // Pruebas diferenciales: intérprete vs backend C vs backend propio sobre
     // pruebas/diferenciales/casos (stdout byte a byte y código de salida).

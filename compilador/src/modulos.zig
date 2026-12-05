@@ -12,6 +12,7 @@ const lexer = @import("lexico/lexer.zig");
 const parser = @import("sintaxis/parser.zig");
 const ast = @import("sintaxis/ast.zig");
 const limites = @import("limites.zig");
+const errores = @import("errores.zig");
 
 pub const Enlace = struct { nombre: []const u8, unidad: *const Unidad, simbolo: *const ast.Stmt };
 pub const Unidad = struct {
@@ -73,7 +74,7 @@ const Cargador = struct {
     fn parseArchivo(self: *Cargador, ruta: []const u8) Err![]ast.Stmt {
         const cwd: std.Io.Dir = .cwd();
         const fuente = cwd.readFileAlloc(self.io, ruta, self.gpa, @enumFromInt(limites.archivo_fuente)) catch |err| {
-            std.debug.print("No se pudo leer '{s}': {s}\n", .{ ruta, @errorName(err) });
+            std.debug.print("error de módulos [{s}]: No se pudo leer '{s}': {s}\n", .{ errores.Codigo.E0507.texto(), ruta, @errorName(err) });
             return error.ErrorCarga;
         };
         self.prog.fuentes.append(self.gpa, fuente) catch |err| {
@@ -97,7 +98,7 @@ const Cargador = struct {
 
         const stmts = p.parsePrograma() catch {
             if (p.diag) |d| {
-                std.debug.print("{s}:{d}:{d}: error de sintaxis: {s}\n", .{ ruta, d.linea, d.columna, d.mensaje });
+                std.debug.print("{s}:{d}:{d}: error de sintaxis [{s}]: {s}\n", .{ ruta, d.linea, d.columna, d.codigo.texto(), d.mensaje });
                 imprimirFragmento(fuente, d.linea, d.columna);
             }
             return error.ErrorCarga;
@@ -110,7 +111,7 @@ const Cargador = struct {
     fn cargarModulo(self: *Cargador, ruta: []const u8, pos: ast.Pos, entrada: bool) Err!*Unidad {
         if (self.cargados.get(ruta)) |u| {
             if (u.cargando) {
-                std.debug.print("{s}:{d}:{d}: ciclo de importación: ", .{ pos.archivo orelse ruta, pos.linea, pos.columna });
+                std.debug.print("{s}:{d}:{d}: error de módulos [{s}]: ciclo de importación: ", .{ pos.archivo orelse ruta, pos.linea, pos.columna, errores.Codigo.E0501.texto() });
                 for (self.pila.items) |p| std.debug.print("{s} -> ", .{p});
                 std.debug.print("{s}\n", .{ruta});
                 return error.ErrorCarga;
@@ -133,14 +134,14 @@ const Cargador = struct {
                 .declaracion => |d| d.nombre,
                 .importar => null,
                 else => blk: {
-                    if (!entrada) return fallo(s.pos, "sentencia de nivel superior no permitida en un módulo");
+                    if (!entrada) return fallo(s.pos, .E0504, "sentencia de nivel superior no permitida en un módulo");
                     break :blk null;
                 },
             };
             if (!entrada and s.dato == .declaracion and !s.dato.declaracion.fijo)
-                return fallo(s.pos, "solo fijo puede declarar valores globales de un módulo");
+                return fallo(s.pos, .E0504, "solo fijo puede declarar valores globales de un módulo");
             if (nombre) |n| {
-                if (nombres.contains(n)) return fallo(s.pos, "redefinición de nombre en el módulo");
+                if (nombres.contains(n)) return fallo(s.pos, .E0505, "redefinición de nombre en el módulo");
                 try nombres.put(self.a(), n, s);
             }
         }
@@ -162,17 +163,17 @@ const Cargador = struct {
                         break;
                     };
                 }
-                const d = simbolo orelse return fallo(s.pos, "símbolo no exportado por el módulo");
+                const d = simbolo orelse return fallo(s.pos, .E0502, "símbolo no exportado por el módulo");
                 if (nombres.get(imp.que)) |previo| {
                     if (previo == d) continue;
-                    return fallo(s.pos, "conflicto de nombre importado");
+                    return fallo(s.pos, .E0503, "conflicto de nombre importado");
                 }
                 try nombres.put(self.a(), imp.que, d);
                 try enlaces.append(self.a(), .{ .nombre = imp.que, .unidad = destino, .simbolo = d });
             } else {
                 if (nombres.get(imp.que)) |previo| {
                     if (previo.dato == .importar and previo.dato.importar.desde == null) continue;
-                    return fallo(s.pos, "conflicto de nombre importado");
+                    return fallo(s.pos, .E0503, "conflicto de nombre importado");
                 }
                 try nombres.put(self.a(), imp.que, s);
             }
@@ -185,7 +186,7 @@ const Cargador = struct {
 
     fn canonicalizar(self: *Cargador, ruta: []const u8) Err![]const u8 {
         return std.Io.Dir.cwd().realPathFileAlloc(self.io, ruta, self.a()) catch |err| {
-            std.debug.print("No se pudo resolver '{s}': {s}\n", .{ ruta, @errorName(err) });
+            std.debug.print("error de módulos [{s}]: No se pudo resolver '{s}': {s}\n", .{ errores.Codigo.E0507.texto(), ruta, @errorName(err) });
             return error.ErrorCarga;
         };
     }
@@ -225,8 +226,8 @@ pub fn construir(gpa: std.mem.Allocator, io: std.Io, ruta_entrada: []const u8) !
     return prog;
 }
 
-fn fallo(pos: ast.Pos, mensaje: []const u8) Err {
-    std.debug.print("{s}:{d}:{d}: {s}\n", .{ pos.archivo orelse "programa", pos.linea, pos.columna, mensaje });
+fn fallo(pos: ast.Pos, codigo: errores.Codigo, mensaje: []const u8) Err {
+    std.debug.print("{s}:{d}:{d}: error de módulos [{s}]: {s}\n", .{ pos.archivo orelse "programa", pos.linea, pos.columna, codigo.texto(), mensaje });
     return error.ErrorCarga;
 }
 
@@ -235,7 +236,7 @@ fn validarBloque(stmts: []const ast.Stmt) Err!void {
 }
 fn validarImportaciones(s: ast.Stmt, superior: bool) Err!void {
     switch (s.dato) {
-        .importar => if (!superior) return fallo(s.pos, "importar solo se permite a nivel superior"),
+        .importar => if (!superior) return fallo(s.pos, .E0506, "importar solo se permite a nivel superior"),
         .funcion => |f| try validarBloque(f.cuerpo),
         .modelo => |m| for (m.metodos) |f| {
             try validarBloque(f.cuerpo);
