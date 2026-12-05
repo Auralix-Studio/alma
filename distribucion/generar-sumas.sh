@@ -7,7 +7,8 @@ set -eu
 DIR="${1:?Uso: sh generar-sumas.sh <directorio-con-binarios>}"
 cd "$DIR"
 encontrados=""
-for n in alma alma-linux-x64 alma-linux-arm64 alma-macos-x64 alma-macos-arm64 alma.exe alma-windows-x64.exe; do
+# The embeddable engine (alma-motor.*) is listed too; installers only look up their own line.
+for n in alma alma-linux-x64 alma-linux-arm64 alma-macos-x64 alma-macos-arm64 alma.exe alma-windows-x64.exe alma-motor.wasm alma-motor-android.zip; do
     [ -f "$n" ] && encontrados="$encontrados $n"
 done
 if [ -z "$encontrados" ]; then
